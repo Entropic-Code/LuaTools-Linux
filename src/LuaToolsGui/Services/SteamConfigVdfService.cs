@@ -42,6 +42,32 @@ public sealed partial class SteamConfigVdfService(SteamService steam)
     public static string BackupPathFor(string steamRoot) =>
         Path.Combine(steamRoot, "config", "config.vdf.luatools.bak");
 
+    /// <summary>Cheap structural check: braces balance, the depots key survived, and every block we added is
+    /// present with its key. Not a full VDF parser — enough to catch a broken splice before Steam sees it.</summary>
+    private static bool LooksValid(string text, List<string> additions)
+    {
+        int depth = 0;
+        foreach (char c in text)
+        {
+            if (c == '{') depth++;
+            else if (c == '}' && --depth < 0) return false;
+        }
+        if (depth != 0 || !text.Contains("\"depots\"")) return false;
+
+        // additions are groups of four lines: id, {, DecryptionKey, }
+        for (int i = 0; i + 3 < additions.Count; i += 4)
+        {
+            string id = additions[i].Trim();
+            string key = additions[i + 2].Split('"').LastOrDefault(s => s.Length == 64);
+            if (key is null) return false;
+            int at = text.IndexOf(id, StringComparison.Ordinal);
+            if (at < 0) return false;
+            int window = Math.Min(200, text.Length - at);
+            if (!text.Substring(at, window).Contains(key)) return false;
+        }
+        return true;
+    }
+
     /// <summary>Steam rewrites config.vdf on exit, so this must run while Steam is closed (the app's
     /// restart-Steam path does that). Returns how many depots were added.</summary>
     public int WriteDepotKeys(IReadOnlyDictionary<long, string> keys)
@@ -50,6 +76,7 @@ public sealed partial class SteamConfigVdfService(SteamService steam)
         string path = Path.Combine(root, "config", "config.vdf");
         if (!File.Exists(path) || keys.Count == 0) return 0;
 
+        string original = File.ReadAllText(path);
         var lines = new List<string>(File.ReadAllLines(path));
         int depotsLine = lines.FindIndex(l => l.Trim() == "\"depots\"");
         if (depotsLine < 0) return 0;
@@ -87,7 +114,18 @@ public sealed partial class SteamConfigVdfService(SteamService steam)
         if (!File.Exists(backup)) File.Copy(path, backup);
 
         lines.InsertRange(close, additions);
-        File.WriteAllText(path, string.Join(Environment.NewLine, lines) + Environment.NewLine, Encoding.UTF8);
+        string updated = string.Join(Environment.NewLine, lines) + Environment.NewLine;
+
+        // A VDF that no longer balances (or lost the entries we just added) makes Steam discard the whole
+        // file on start — network settings, installed-app cache, all of it. Validate before it lands and
+        // roll back in memory if anything is off: the file on disk is never touched in that case.
+        if (!LooksValid(updated, additions))
+        {
+            File.WriteAllText(path, original);
+            return 0;
+        }
+
+        File.WriteAllText(path, updated, Encoding.UTF8);
         return additions.Count / 4;
     }
 }

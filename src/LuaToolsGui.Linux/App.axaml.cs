@@ -114,6 +114,15 @@ public partial class App : Application
 
             _host.Start();
 
+            // Every Steam launch this app performs re-writes the lua depot keys into config.vdf: Steam only
+            // reads that file at start, and drops unknown edits when it rewrites on exit. Restart paths stop
+            // Steam first, so the keys land while nothing else can overwrite them.
+            SteamService.StartingSteam = () =>
+            {
+                try { Services.GetRequiredService<SteamConfigVdfService>().WriteKeysForInstalledLuas(); }
+                catch { /* a missing/broken config.vdf must never block Steam from starting */ }
+            };
+
             if (ModeMigration.Apply(Services.GetRequiredService<SettingsService>()))
                 Services.GetRequiredService<CacheService>().OnboardingComplete = false;
 

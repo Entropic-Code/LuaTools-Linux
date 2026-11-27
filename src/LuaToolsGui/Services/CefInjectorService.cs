@@ -11,6 +11,7 @@ namespace LuaToolsGui.Services;
 public class CefInjectorService : IHostedService
 {
     private readonly SteamService _steam;
+    private readonly SteamAppListCache _appList;
     private readonly ILogger<CefInjectorService> _log;
     private CancellationTokenSource? _cts;
     private string _luatoolsJs = "";
@@ -29,22 +30,101 @@ public class CefInjectorService : IHostedService
     /// Idempotent: the flag guard survives luatools.js being re-injected every cycle.</summary>
     private const string LinuxInstallHook = """
 (function () {
-  if (window.__LuaToolsLinuxInstallHook) return;
-  window.__LuaToolsLinuxInstallHook = true;
+  if (window.__LuaToolsLinuxPostInstallHook || !window.__LUA_LUA_APPS__) return;
+  window.__LuaToolsLinuxPostInstallHook = true;
+  var APPS = window.__LUA_LUA_APPS__;
+
+  function currentAppId() {
+    var m = (location.pathname || '').match(/\/app\/(\d+)/);
+    if (m) return m[1];
+    var n = document.querySelector('[data-appid]');
+    return n ? n.getAttribute('data-appid') : null;
+  }
+
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href^="steam://install/"]') : null;
-    if (!a) return;
-    var id = (a.getAttribute('href') || '').split('/').pop();
-    if (!/^[0-9]+$/.test(id)) return;
+    if (a) {
+      var hid = (a.getAttribute('href') || '').split('/').pop();
+      if (!/^[0-9]+$/.test(hid) || APPS.indexOf(hid) < 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      fetch('http://127.0.0.1:6767/install/' + hid, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      return;
+    }
+
+    // Steam's own INSTALL control. For an app whose lua LuaTools installed, Steam has no ownership ticket,
+    // so its install dialog plans 0 bytes and installs nothing. Hand the install to LuaTools instead.
+    var el = e.target && e.target.closest ? e.target.closest('button, a, [role="button"], [class*="DialogButton"], [class*="Button"]') : null;
+    if (!el) return;
+    var label = (el.innerText || '').replace(/\s+/g, ' ').trim();
+    if (!/^install( game)?$/i.test(label)) return;
+    var id = currentAppId();
+    if (!id || APPS.indexOf(id) < 0) return;
     e.preventDefault();
     e.stopPropagation();
-    try {
-      if (window.Millennium && window.Millennium.callServerMethod)
-        window.Millennium.callServerMethod('luatools', 'OpenDownloadPage', { appid: id });
-    } catch (_) {}
+    fetch('http://127.0.0.1:6767/install/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   }, true);
+
+  // The library's INSTALL opens Steam's own "Install <game>  0 B" request dialog. That dialog has no appid
+  // in its DOM (it is a portal), only the game's name, so it is recognised by name against the lua list.
+  // Ours are cancelled and handed to LuaTools; anything else is left completely alone.
+  var NAMES = window.__LUA_APP_NAMES__ || {};
+  function matchName(text) {
+    var t = (text || '').toLowerCase(), best = null;
+    for (var k in NAMES) if (t.indexOf(k) >= 0 && (!best || k.length > best.length)) best = k;
+    return best ? NAMES[best] : null;
+  }
+  function hijackDialog() {
+    var dlg = document.querySelector('[id*="InstallRequestDialog"]');
+    if (!dlg || dlg.getAttribute('data-luatools-done')) return;
+    var text = dlg.innerText || '';
+    if (!/install/i.test(text)) return;
+    var id = matchName(text);
+    if (!id) return;
+    dlg.setAttribute('data-luatools-done', '1');
+    var cancel = null;
+    dlg.querySelectorAll('button, [class*="Button"]').forEach(function (b) {
+      if (/^cancel$/i.test((b.innerText || '').trim())) cancel = b;
+    });
+    if (cancel) cancel.click();
+    fetch('http://127.0.0.1:6767/install/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  }
+  try {
+    new MutationObserver(hijackDialog).observe(document.body, { childList: true, subtree: true });
+  } catch (_) {}
+  hijackDialog();
 })();
 """;
+
+    /// <summary>The Linux store-page hook, with the appids that have a lua baked in. A hardcoded list is what
+    /// makes the interception local to apps Steam genuinely cannot install: an owned game's INSTALL click is
+    /// left alone, so a paid app still installs the normal way.</summary>
+    private string InstallHookScript()
+    {
+        var ids = new List<long>();
+        if (_steam.EffectivePath is { } root)
+        {
+            string dir = Path.Combine(root, "config", "stplug-in");
+            try
+            {
+                if (Directory.Exists(dir))
+                    foreach (string lua in Directory.EnumerateFiles(dir, "*.lua"))
+                        if (long.TryParse(Path.GetFileNameWithoutExtension(lua), out long id))
+                            ids.Add(id);
+            }
+            catch { /* unreadable dir: no interception, Steam behaves as before */ }
+        }
+        // name -> appid, so the install dialog (which carries no appid in its DOM, only the game's name)
+        // can be recognised as one of ours. Lower-case keys; matched as substrings of the dialog text.
+        var names = new Dictionary<string, long>();
+        foreach (long id in ids)
+            if (_appList.GetName(id) is { Length: > 0 } name)
+                names[name.ToLowerInvariant()] = id;
+
+        string json = JsonSerializer.Serialize(ids);
+        string namesJson = JsonSerializer.Serialize(names);
+        return $"window.__LUA_LUA_APPS__ = {json};\nwindow.__LUA_APP_NAMES__ = {namesJson};\n" + LinuxInstallHook;
+    }
 
     private readonly Dictionary<string, ClientWebSocket> _sockets = new();
     private int _cdpId;
@@ -62,9 +142,10 @@ public class CefInjectorService : IHostedService
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    public CefInjectorService(SteamService steam, ILogger<CefInjectorService> logger)
+    public CefInjectorService(SteamService steam, SteamAppListCache appList, ILogger<CefInjectorService> logger)
     {
         _steam = steam;
+        _appList = appList;
         _log = logger;
     }
 
@@ -164,7 +245,7 @@ public class CefInjectorService : IHostedService
                         // injected by tab ID" is the wrong signal. Check liveness in the CURRENT context every
                         // cycle instead (window.__LuaToolsReady, set as the last statement of luatools.js's
                         // main IIFE) and re-inject whenever it's gone.
-                        var script = _polyfillJs + "\n" + (Platform.IsWindows ? "" : LinuxInstallHook + "\n") + _luatoolsJs;
+                        var script = _polyfillJs + "\n" + (Platform.IsWindows ? "" : InstallHookScript() + "\n") + _luatoolsJs;
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)
@@ -192,12 +273,32 @@ public class CefInjectorService : IHostedService
                                     // JS context; without this, a newly added Linux hook would never reach
                                     // tabs that were injected before the app restarted.
                                     var hooked = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!,
-                                        "String(window.__LuaToolsLinuxInstallHook === true)", ct);
+                                        "String(window.__LuaToolsLinuxPostInstallHook === true)", ct);
                                     if (hooked != "true")
-                                        await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, LinuxInstallHook, ct);
+                                        await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, InstallHookScript(), ct);
                                 }
 
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
+                            }
+                        }
+
+                        // The library's INSTALL control lives in Steam's own UI page (steamloopback.host),
+                        // not on a store tab, so the hook goes there too. Same list of lua appids, so an
+                        // owned game's INSTALL still goes to Steam. Re-injected when Steam replaces the
+                        // page's JS context.
+                        if (!Platform.IsWindows)
+                        {
+                            // The main UI page reports its URL as about:blank (content comes from a
+                            // BrowserView), so match it by its CDP title instead of its URL.
+                            var ui = tabs.FirstOrDefault(t =>
+                                string.Equals(t.Title, "Steam", StringComparison.Ordinal)
+                                || t.Url?.Contains("steamloopback.host", StringComparison.OrdinalIgnoreCase) == true);
+                            if (ui is { Id: not null, WebSocketDebuggerUrl: not null })
+                            {
+                                var uiHooked = await EvaluateReturnAsync(ui.Id!, ui.WebSocketDebuggerUrl!,
+                                    "String(window.__LuaToolsLinuxPostInstallHook === true)", ct);
+                                if (uiHooked != "true")
+                                    await EvaluateAsync(ui.Id!, ui.WebSocketDebuggerUrl!, InstallHookScript(), ct);
                             }
                         }
 

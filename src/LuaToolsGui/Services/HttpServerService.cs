@@ -317,6 +317,7 @@ public class HttpServerService : IHostedService
     {
         string? name = null;
         bool dryRun = false;
+        bool registerOnly = false;
         try
         {
             using var reader = new StreamReader(req.InputStream, req.ContentEncoding);
@@ -328,12 +329,13 @@ public class HttpServerService : IHostedService
                 {
                     if (json.TryGetProperty("name", out var n)) name = n.GetString();
                     if (json.TryGetProperty("dryRun", out var d) && d.ValueKind == JsonValueKind.True) dryRun = true;
+                    if (json.TryGetProperty("register", out var r) && r.ValueKind == JsonValueKind.True) registerOnly = true;
                 }
             }
         }
         catch { }
 
-        var res = await _services.GetRequiredService<GameInstallService>().InstallAsync(appId, name, dryRun);
+        var res = await _services.GetRequiredService<GameInstallService>().InstallAsync(appId, name, dryRun, registerOnly);
         return (200, Json(new { success = res.Ok, error = res.Error, installDir = res.InstallDir, bytes = res.Bytes }));
     }
 

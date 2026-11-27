@@ -128,9 +128,15 @@ public class SteamService(SettingsService settings)
         }
     }
 
+    /// <summary>Runs immediately before every Steam launch this app performs. Linux uses it to put the lua
+    /// depot keys back into config.vdf, which Steam only reads at start.</summary>
+    public static Action? StartingSteam { get; set; }
+
     /// <summary>Launch Steam from the effective path. Returns false if it can't be located/launched.</summary>
     public bool StartSteam()
     {
+        try { StartingSteam?.Invoke(); } catch { /* never block a launch on this */ }
+
         string? path = EffectivePath;
         if (path is null) return false;
         string exe = SteamExePathFor(path);

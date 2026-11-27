@@ -43,7 +43,9 @@ public sealed partial class GameInstallService(
     /// <c>&lt;library&gt;/steamapps/common/&lt;dir&gt;</c>, then writes the appmanifest.</summary>
     /// <param name="dryRun">Resolve everything (lua, depots, manifests) but download nothing. Used to
     /// prove the pipeline works for an app before committing to tens of gigabytes.</param>
-    public async Task<Result> InstallAsync(long appId, string? name, bool dryRun = false,
+    /// <param name="registerOnly">The files are already on disk (Steam dropped the appmanifest, or it was
+    /// never written) — just re-register it with Steam and SLSsteam. Cheap: no download, no manifest fetch.</param>
+    public async Task<Result> InstallAsync(long appId, string? name, bool dryRun = false, bool registerOnly = false,
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
         if (steam.EffectivePath is not { } steamRoot)
@@ -83,6 +85,19 @@ public sealed partial class GameInstallService(
         string displayName = name ?? appList.GetName(appId) ?? appId.ToString(CultureInfo.InvariantCulture);
         string installDirName = ExistingInstallDir(steamRoot, appId) ?? SanitizeFolderName(displayName);
         string outDir = Path.Combine(steamRoot, "steamapps", "common", installDirName);
+
+        if (registerOnly)
+        {
+            if (!Directory.Exists(outDir))
+                return new Result(false, "Nothing installed to register for this app.", outDir, 0, 0);
+            long size = DirectorySize(outDir);
+            PublishManifestsToSteam(selections);
+            WriteAppManifest(steamRoot, appId, displayName, installDirName, selections, size);
+            if (sls.IsAvailable) sls.AddApp(appId);
+            vdf.WriteKeysForInstalledLuas();
+            return new Result(true, null, outDir, selections.Count, size);
+        }
+
         Directory.CreateDirectory(outDir);
 
         var keyMap = depots.Where(d => d.Key is { Length: > 0 } && selections.Any(s => s.DepotId == d.Id))
@@ -91,6 +106,7 @@ public sealed partial class GameInstallService(
 
         // Also hand them to Steam itself, so its own install/reinstall of this app can decrypt.
         vdf.WriteDepotKeys(keyMap);
+        PublishManifestsToSteam(selections);
 
         long bytes = 0;
         int done = 0;
@@ -131,6 +147,12 @@ public sealed partial class GameInstallService(
         string steamapps = Path.Combine(steamRoot, "steamapps");
         Directory.CreateDirectory(steamapps);
 
+        // Shape copied from an appmanifest Steam itself wrote (Half-Life after a normal install): the depot
+        // map is InstalledDepots with a manifest AND size per depot, and buildid is a small build number.
+        // Our first version used MountedDepots and stuffed a manifest gid into buildid; Steam silently
+        // deleted that file on the next scan, which is why the game kept reverting to "not installed"
+        // (and a 0 B install offer).
+        string now = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
         var sb = new StringBuilder();
         sb.AppendLine("\"AppState\"");
         sb.AppendLine("{");
@@ -140,23 +162,40 @@ public sealed partial class GameInstallService(
         Line("name", name);
         Line("StateFlags", "4"); // fully installed
         Line("installdir", installDir);
-        Line("LastUpdated", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+        Line("LastUpdated", now);
+        Line("LastPlayed", "0");
         Line("SizeOnDisk", sizeOnDisk.ToString(CultureInfo.InvariantCulture));
-        Line("buildid", depots.Count > 0 ? (depots[0].ManifestId ?? "1") : "1");
+        Line("StagingSize", "0");
+        Line("buildid", "0");
+        Line("LastOwner", "0");
+        Line("DownloadType", "1");
         Line("UpdateResult", "0");
         Line("BytesToDownload", "0");
         Line("BytesDownloaded", "0");
-        Line("BytesToStage", "0");
-        Line("BytesStaged", "0");
-        Line("StagingFolder", "-1");
+        Line("BytesToStage", sizeOnDisk.ToString(CultureInfo.InvariantCulture));
+        Line("BytesStaged", sizeOnDisk.ToString(CultureInfo.InvariantCulture));
+        Line("TargetBuildID", "0");
+        Line("AutoUpdateBehavior", "2"); // only update when launched
+        Line("AllowOtherDownloadsWhileRunning", "0");
+        Line("ScheduledAutoUpdate", "0");
+        sb.AppendLine("\t\"InstalledDepots\"");
+        sb.AppendLine("\t{");
+        foreach (var d in depots)
+        {
+            sb.AppendLine($"\t\t\"{d.DepotId}\"");
+            sb.AppendLine("\t\t{");
+            sb.AppendLine($"\t\t\t\"manifest\"\t\t\"{d.ManifestId ?? "0"}\"");
+            sb.AppendLine($"\t\t\t\"size\"\t\t\"{d.Size}\"");
+            sb.AppendLine("\t\t}");
+        }
+        sb.AppendLine("\t}");
         sb.AppendLine("\t\"UserConfig\"");
         sb.AppendLine("\t{");
         sb.AppendLine("\t\t\"language\"\t\t\"english\"");
         sb.AppendLine("\t}");
-        sb.AppendLine("\t\"MountedDepots\"");
+        sb.AppendLine("\t\"MountedConfig\"");
         sb.AppendLine("\t{");
-        foreach (var d in depots)
-            sb.AppendLine($"\t\t\"{d.DepotId}\"\t\t\"{d.ManifestId ?? "0"}\"");
+        sb.AppendLine("\t\t\"language\"\t\t\"english\"");
         sb.AppendLine("\t}");
         sb.AppendLine("}");
 
@@ -210,6 +249,28 @@ public sealed partial class GameInstallService(
             return target;
         }
         catch { return null; }
+    }
+
+    /// <summary>Steam only recognises a manifest under its own name, <c>&lt;depot&gt;_&lt;gid&gt;.manifest</c>.
+    /// LuaTools names its fetches with the owning app in front (<c>284160_284161_….manifest</c>), so Steam
+    /// did not see the content manifest at all, decided every file was missing ("Files Missing" → it
+    /// uninstalled the app on the next scan) and then offered a 0 byte install because it had no depot to
+    /// size. Copying the same bytes to Steam's name is what lets it verify, size and repair the install.</summary>
+    private void PublishManifestsToSteam(List<DepotSelection> selections)
+    {
+        if (steam.DepotCacheDir is not { } dir) return;
+        try { Directory.CreateDirectory(dir); } catch { return; }
+
+        foreach (var sel in selections)
+        {
+            if (sel.ManifestId is not { Length: > 0 } || sel.ManifestPath is not { Length: > 0 }) continue;
+            string target = Path.Combine(dir, $"{sel.DepotId}_{sel.ManifestId}.manifest");
+            try
+            {
+                if (!File.Exists(target)) File.Copy(sel.ManifestPath, target);
+            }
+            catch { /* read-only or locked depotcache must not fail an install that already worked */ }
+        }
     }
 
     private string? FindManifest(string steamRoot, long appId, LuaDepot depot)
