@@ -777,7 +777,7 @@ public partial class DownloadViewModel : ObservableObject
             var diff = LuaFileParser.Diff(oldLua, newLua);
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            await App.Current.Dispatcher.InvokeAsync(async () =>
+            await Platform.InvokeTaskAsync(async () =>
             {
                 // Names from caches + one steamcmd call (cached per app) → real names, sizes, OS, language.
                 await _appList.EnsureLoadedAsync();
@@ -809,7 +809,7 @@ public partial class DownloadViewModel : ObservableObject
             await using var reg = ct.Register(() => tcs.TrySetResult(false));
             bool answer = await tcs.Task;
 
-            await App.Current.Dispatcher.InvokeAsync(() =>
+            await Platform.InvokeAsync(() =>
             {
                 if (ReferenceEquals(_pendingConfirm, tcs))
                 {

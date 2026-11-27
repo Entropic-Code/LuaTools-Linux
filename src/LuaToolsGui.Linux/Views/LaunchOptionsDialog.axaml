@@ -1,0 +1,128 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:res="clr-namespace:LuaToolsGui.Resources"
+        xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+        x:Class="LuaToolsGui.Views.LaunchOptionsDialog"
+        x:DataType="vm:LaunchOptionsViewModel"
+        Title="{x:Static res:Strings.Launch_Title}"
+        Width="820"
+        Height="600"
+        MinWidth="640"
+        MinHeight="440"
+        WindowStartupLocation="CenterOwner">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="16,10,16,16">
+
+        <StackPanel Grid.Row="0">
+            <TextBlock FontSize="17" FontWeight="Bold" Text="{Binding GameName}"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Margin="0,2,0,0" Classes="tiny" Text="{Binding AppId}" />
+        </StackPanel>
+
+        <!-- Loading (indexing the appinfo cache takes a couple of seconds) -->
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"
+                    IsVisible="{Binding IsLoading}">
+            <ProgressBar Width="120" Height="4" IsIndeterminate="True" />
+            <TextBlock Classes="muted" HorizontalAlignment="Center"
+                       Text="{x:Static res:Strings.Launch_Loading}" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="1" Margin="0,20,0,0" VerticalAlignment="Top" Foreground="#f87171"
+                   Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+        <Grid Grid.Row="1" Margin="0,14,0,0" ColumnDefinitions="300,*" IsVisible="{Binding !IsLoading}">
+            <Border Background="#0dffffff" BorderBrush="#1fffffff" BorderThickness="1" CornerRadius="8" Padding="8">
+                <Grid RowDefinitions="*,Auto">
+                    <ListBox Background="Transparent" BorderThickness="0"
+                             ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock FontSize="12.5" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock FontSize="10.5" Foreground="#6b7280" Text="{Binding Subtitle}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Grid Grid.Row="1" Margin="0,8,0,0" ColumnDefinitions="*,*,Auto,Auto">
+                        <Button Grid.Column="0" Margin="0,0,3,0" HorizontalAlignment="Stretch"
+                                Command="{Binding AddEntryCommand}" Content="{x:Static res:Strings.Launch_Add}" />
+                        <Button Grid.Column="1" Margin="3,0" HorizontalAlignment="Stretch"
+                                Command="{Binding DeleteEntryCommand}" Content="{x:Static res:Strings.Launch_Delete}"
+                                IsEnabled="{Binding HasSelection}" />
+                        <Button Grid.Column="2" Margin="3,0" Width="34" Command="{Binding MoveUpCommand}"
+                                Content="↑" IsEnabled="{Binding HasSelection}" />
+                        <Button Grid.Column="3" Margin="3,0,0,0" Width="34" Command="{Binding MoveDownCommand}"
+                                Content="↓" IsEnabled="{Binding HasSelection}" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Column="1" Margin="14,0,0,0">
+                <!-- Fields for the selected entry -->
+                <StackPanel Spacing="0" DataContext="{Binding Selected}">
+                    <TextBlock Classes="tiny" Text="{x:Static res:Strings.Launch_Field_Executable}" />
+                    <TextBox Margin="0,4,0,0" Text="{Binding Executable, Mode=TwoWay}" />
+
+                    <TextBlock Classes="tiny" Margin="0,12,0,0" Text="{x:Static res:Strings.Launch_Field_Arguments}" />
+                    <TextBox Margin="0,4,0,0" Text="{Binding Arguments, Mode=TwoWay}" />
+
+                    <TextBlock Classes="tiny" Margin="0,12,0,0" Text="{x:Static res:Strings.Launch_Field_WorkingDir}" />
+                    <TextBox Margin="0,4,0,0" Text="{Binding WorkingDir, Mode=TwoWay}" />
+
+                    <TextBlock Classes="tiny" Margin="0,12,0,0" Text="{x:Static res:Strings.Launch_Field_Description}" />
+                    <TextBox Margin="0,4,0,0" Text="{Binding Description, Mode=TwoWay}" />
+
+                    <Grid Margin="0,12,0,0" ColumnDefinitions="*,*">
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Classes="tiny" Text="{x:Static res:Strings.Launch_Field_Os}" />
+                            <AutoCompleteBox Margin="0,4,0,0" HorizontalAlignment="Stretch"
+                                             Text="{Binding OsList, Mode=TwoWay}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                            <TextBlock Classes="tiny" Text="{x:Static res:Strings.Launch_Field_Type}" />
+                            <AutoCompleteBox Margin="0,4,0,0" HorizontalAlignment="Stretch"
+                                             Text="{Binding Type, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,12,0,0" ColumnDefinitions="*,*">
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Classes="tiny" Text="{x:Static res:Strings.Launch_Field_BetaKey}" />
+                            <AutoCompleteBox Margin="0,4,0,0" HorizontalAlignment="Stretch"
+                                             Text="{Binding BetaKey, Mode=TwoWay}"
+                                             ToolTip.Tip="{x:Static res:Strings.Launch_Field_BetaKey_Tip}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                            <TextBlock Classes="tiny" Text="{x:Static res:Strings.Launch_Field_OwnsDlc}" />
+                            <TextBox Margin="0,4,0,0" Text="{Binding OwnsDlc, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="0,14,0,0" ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6"
+                            IsVisible="{Binding InstallPath, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Classes="tiny" Text="{x:Static res:Strings.Launch_InstallPath}" />
+                    <TextBlock Classes="tiny" Text="{Binding InstallPath}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Margin="0,2,0,0" FontSize="10.5" Foreground="#e8c07a" TextWrapping="Wrap"
+                           Text="{x:Static res:Strings.Launch_SteamRestartNote}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Command="{Binding RestoreCommand}" Content="{x:Static res:Strings.Launch_Restore}"
+                        IsEnabled="{Binding IsModded}"
+                        ToolTip.Tip="{x:Static res:Strings.Launch_Restore_Tip}" />
+                <Button Command="{Binding CancelCommand}" Content="{x:Static res:Strings.Builds_Action_Cancel}" />
+                <Button Classes="accent" Command="{Binding SaveCommand}"
+                        Content="{x:Static res:Strings.Builds_Action_Save}"
+                        IsEnabled="{Binding CanSave}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,5 +1,4 @@
-﻿using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
 using LuaToolsGui.Services.Downloads;
@@ -112,17 +111,17 @@ public partial class DownloadsViewModel : ObservableObject
         // Yes = stop and delete (the default), No = stop and keep, Cancel = keep downloading.
         // Escape lands on Cancel, so the accidental keypress is the harmless one even though the
         // destructive option is what Enter selects.
-        var choice = MessageBox.Show(
-            string.Format(Resources.Strings.Depot_Cancel_Body, ByteFormat.Size(item.BytesRead), outDir),
+        var choice = await Platform.ShowDialogAsync(
             Resources.Strings.Depot_Cancel_Title,
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Warning,
-            MessageBoxResult.Yes);
+            string.Format(Resources.Strings.Depot_Cancel_Body, ByteFormat.Size(item.BytesRead), outDir),
+            MessageButtons.YesNoCancel,
+            MessageKind.Warning,
+            MessageResult.Yes);
 
-        if (choice == MessageBoxResult.Cancel) return; // leave the download running
+        if (choice == MessageResult.Cancel) return; // leave the download running
 
         _queue.Cancel(item);
-        if (choice != MessageBoxResult.Yes) return;
+        if (choice != MessageResult.Yes) return;
 
         // The kill is asynchronous and the downloader holds handles on everything it pre-allocated, so
         // deleting before the item settles would just fail on a locked file.
@@ -185,18 +184,16 @@ public partial class DownloadsViewModel : ObservableObject
     private void MoveDown(DownloadItem item) => _queue.Move(item, +1);
 
     [RelayCommand]
-    private void ClearHistory()
+    private async Task ClearHistory()
     {
-        // Deliberately NOT async: MessageBox.Show already blocks and returns a result, and an async
-        // command would become an AsyncRelayCommand, which disables itself while running.
-        var choice = MessageBox.Show(
-            string.Format(Resources.Strings.Downloads_ClearHistory_Confirm, _queue.History.Count),
+        var choice = await Platform.ShowDialogAsync(
             Resources.Strings.Downloads_Action_ClearHistory,
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No); // Enter must not wipe the list
+            string.Format(Resources.Strings.Downloads_ClearHistory_Confirm, _queue.History.Count),
+            MessageButtons.YesNo,
+            MessageKind.Warning,
+            MessageResult.No); // Enter must not wipe the list
 
-        if (choice == MessageBoxResult.Yes) _queue.ClearHistory();
+        if (choice == MessageResult.Yes) _queue.ClearHistory();
     }
 
     /// <summary>

@@ -18,6 +18,8 @@ AGENTS.md
 .idea/
 *.suo
 TestResults/
+.freebuff
+DECISIONS.md
 
 # Third-party binary reference material. Kept locally, never committed.
 # These are other projects' compiled artifacts (no redistribution licence) and

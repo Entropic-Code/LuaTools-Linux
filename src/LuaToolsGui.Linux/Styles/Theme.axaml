@@ -1,0 +1,86 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Style Selector="TextBlock.page-title">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="TextBlock.section-title">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="#e5e7eb" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+
+    <Style Selector="TextBlock.muted">
+        <Setter Property="Foreground" Value="#9ca3af" />
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+
+    <Style Selector="TextBlock.tiny">
+        <Setter Property="Foreground" Value="#6b7280" />
+        <Setter Property="FontSize" Value="11" />
+    </Style>
+
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="#171b24" />
+        <Setter Property="BorderBrush" Value="#232936" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+
+    <Style Selector="Button.nav">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="12,9" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="#cbd5e1" />
+        <Setter Property="CornerRadius" Value="7" />
+    </Style>
+
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#1e2430" />
+    </Style>
+
+    <Style Selector="Button.nav.active /template/ ContentPresenter">
+        <Setter Property="Background" Value="#26303f" />
+    </Style>
+
+    <Style Selector="Button.nav.active">
+        <Setter Property="Foreground" Value="#ffffff" />
+    </Style>
+
+    <Style Selector="Button.danger /template/ ContentPresenter">
+        <Setter Property="Background" Value="#3a1d22" />
+        <Setter Property="Foreground" Value="#fca5a5" />
+    </Style>
+
+    <Style Selector="Border.tile">
+        <Setter Property="Background" Value="#161a22" />
+        <Setter Property="BorderBrush" Value="#232936" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="14" />
+    </Style>
+
+    <Style Selector="Rectangle.scrim">
+        <Setter Property="Fill" Value="#cc02040a" />
+    </Style>
+
+    <Style Selector="Border.toast">
+        <Setter Property="Background" Value="#1b212c" />
+        <Setter Property="BorderBrush" Value="#2c3546" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="MinWidth" Value="280" />
+        <Setter Property="MaxWidth" Value="380" />
+    </Style>
+
+    <Style Selector="Border.toast.error">
+        <Setter Property="BorderBrush" Value="#7f1d1d" />
+        <Setter Property="Background" Value="#2a1518" />
+    </Style>
+</Styles>

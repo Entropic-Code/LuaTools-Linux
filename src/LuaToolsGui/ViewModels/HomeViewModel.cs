@@ -103,12 +103,10 @@ public partial class HomeViewModel : ObservableObject
     private async Task InstallPlugin()
     {
         if (IsInstallingPlugin) return;
-        var confirm = System.Windows.MessageBox.Show(
-            Resources.Strings.Plugin_Confirm_RestartBody,
-            Resources.Strings.Plugin_Confirm_RestartCaption,
-            System.Windows.MessageBoxButton.OKCancel,
-            System.Windows.MessageBoxImage.Warning);
-        if (confirm != System.Windows.MessageBoxResult.OK) return;
+        if (!await Platform.ConfirmAsync(
+                Resources.Strings.Plugin_Confirm_RestartCaption,
+                Resources.Strings.Plugin_Confirm_RestartBody, MessageKind.Warning))
+            return;
 
         IsInstallingPlugin = true;
         PluginStatusText = Resources.Strings.Plugin_Checking;

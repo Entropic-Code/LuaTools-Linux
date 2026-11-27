@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -93,7 +94,15 @@ public partial class DepotDownloaderService(
     private static readonly string ToolDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "depotdownloader");
 
-    private static string ExePath => Path.Combine(ToolDir, "DepotDownloaderMod.exe");
+    /// <summary>
+    /// The downloader binary. Windows uses the host's self-contained re-pack; Linux has no published
+    /// build, so it compiles the same source into <see cref="ToolDir"/> (see
+    /// <see cref="EnsureLinuxToolAsync"/>). <c>LUATOOLS_DEPOTDOWNLOADER</c> overrides both.
+    /// </summary>
+    private static string ExePath =>
+        Environment.GetEnvironmentVariable("LUATOOLS_DEPOTDOWNLOADER") is { Length: > 0 } native
+            ? native
+            : Path.Combine(ToolDir, Platform.IsWindows ? "DepotDownloaderMod.exe" : "DepotDownloaderMod");
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
@@ -171,6 +180,14 @@ public partial class DepotDownloaderService(
     /// </remarks>
     public async Task<string?> EnsureToolAsync(IProgress<DownloadProgress>? progress, CancellationToken ct = default)
     {
+        // Linux never fetches the Windows re-pack: a user-supplied binary wins, otherwise build one.
+        if (!Platform.IsWindows)
+        {
+            if (Environment.GetEnvironmentVariable("LUATOOLS_DEPOTDOWNLOADER") is { Length: > 0 })
+                return File.Exists(ExePath) ? ExePath : null;
+            return await EnsureLinuxToolAsync(progress, ct);
+        }
+
         if (File.Exists(ExePath) && CheckedRecently(cache.DepotDownloaderCheckedAtMs)) return ExePath;
 
         await _toolGate.WaitAsync(ct);
@@ -255,6 +272,282 @@ public partial class DepotDownloaderService(
             return have ? ExePath : null;
         }
         finally { _toolGate.Release(); }
+    }
+
+    // ── Linux provisioning ───────────────────────────────────────────
+
+    private static string LinuxRid => RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.Arm64 => "linux-arm64",
+        Architecture.Arm => "linux-arm",
+        _ => "linux-x64",
+    };
+
+    /// <summary>
+    /// The Linux side of <see cref="EnsureToolAsync"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>There is no usable prebuilt binary: the host's re-pack publishes win-x64 only, and upstream
+    /// DepotDownloader has neither <c>-manifestfile</c> nor <c>-depotkeys</c> — the two flags this whole
+    /// design depends on, since it never logs in. A Linux asset is still preferred if the re-pack ever
+    /// ships one; otherwise the Mod's own source is compiled once with the local .NET SDK and cached in
+    /// <see cref="ToolDir"/>.</para>
+    ///
+    /// <para>Two textual edits make that source build on the net8.0 SDK this app requires: the project
+    /// targets net9.0, and <c>Steam3Session</c> uses <c>System.Threading.Lock</c>, which is net9-only.
+    /// If upstream later grows another net9-only API the build fails, which is logged and reported as
+    /// "tool missing"; <c>LUATOOLS_DEPOTDOWNLOADER</c> remains the escape hatch.</para>
+    /// </remarks>
+    private async Task<string?> EnsureLinuxToolAsync(IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        if (File.Exists(ExePath) && CheckedRecently(cache.DepotDownloaderCheckedAtMs)) return ExePath;
+
+        await _toolGate.WaitAsync(ct);
+        try
+        {
+            // A binary that is already there is kept: unlike the Windows re-pack there is no published
+            // build to compare against, and recompiling on every launch would be absurd.
+            if (File.Exists(ExePath))
+            {
+                cache.DepotDownloaderCheckedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                return ExePath;
+            }
+
+            progress?.Report(new DownloadProgress(0, null)); // a compile has no byte count
+
+            if (await TryDownloadLinuxAssetAsync(progress, ct) is { } asset) return asset;
+            if (await BuildLinuxToolAsync(ct) is { } built) return built;
+
+            log.LogWarning("No Linux DepotDownloaderMod: no Linux asset published and no usable .NET SDK to build one");
+            return null;
+        }
+        finally { _toolGate.Release(); }
+    }
+
+    /// <summary>Take a published Linux build of the Mod if one ever exists (none does today).</summary>
+    private async Task<string?> TryDownloadLinuxAssetAsync(IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        try
+        {
+            string arch = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.Arm64 => "arm64",
+                Architecture.Arm => "arm",
+                _ => "x64",
+            };
+
+            using var res = await gh.SendAsync(
+                $"https://api.github.com/repos/{AppConfig.DepotDownloaderRepo}/releases/latest", ct);
+            if (res is null || !res.IsSuccessStatusCode) return null;
+
+            var release = JsonSerializer.Deserialize<GithubRelease>(await res.Content.ReadAsStringAsync(ct), JsonOpts);
+            var asset = release?.Assets.FirstOrDefault(a =>
+                a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                && a.Name.Contains("linux", StringComparison.OrdinalIgnoreCase)
+                && a.Name.Contains(arch, StringComparison.OrdinalIgnoreCase));
+            if (asset is null) return null;
+
+            Directory.CreateDirectory(ToolDir);
+            string zipPath = Path.Combine(ToolDir, "depotdownloader-linux.zip");
+            var sink = progress is null ? null : new ProgressRelay<double?>(f =>
+                progress.Report(new DownloadProgress(
+                    (long)((f ?? 0) * asset.Size), asset.Size > 0 ? asset.Size : null)));
+            await gh.DownloadAsync(asset.DownloadUrl, zipPath, sink, ct);
+
+            if (!AssetHash.Matches(zipPath, asset.Digest))
+            {
+                log.LogDebug("DepotDownloader linux asset digest mismatch");
+                try { File.Delete(zipPath); } catch { }
+                return null;
+            }
+
+            ZipFile.ExtractToDirectory(zipPath, ToolDir, overwriteFiles: true);
+            try { File.Delete(zipPath); } catch { }
+            if (!File.Exists(ExePath)) return null;
+
+            MakeExecutable(ExePath);
+            cache.DepotDownloaderVersion = release!.TagName;
+            cache.DepotDownloaderCheckedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            return ExePath;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            log.LogDebug(ex, "Fetching a Linux DepotDownloader asset failed");
+            return null;
+        }
+    }
+
+    /// <summary>Compile the Mod from a pinned source commit with the machine's own .NET SDK.</summary>
+    private async Task<string?> BuildLinuxToolAsync(CancellationToken ct)
+    {
+        string? dotnet = await FindDotnetAsync(ct);
+        if (dotnet is null)
+        {
+            log.LogDebug("No .NET SDK found on PATH/DOTNET_ROOT; cannot build the Linux downloader");
+            return null;
+        }
+
+        string work = Path.Combine(Path.GetTempPath(), "LuaTools", "depotdownloader-src");
+        try
+        {
+            if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+            Directory.CreateDirectory(work);
+
+            string zipPath = Path.Combine(work, "src.zip");
+            await gh.DownloadAsync(
+                $"https://github.com/{AppConfig.DepotDownloaderSourceRepo}/archive/{AppConfig.DepotDownloaderSourceRef}.zip",
+                zipPath, null, ct);
+            ZipFile.ExtractToDirectory(zipPath, work);
+            try { File.Delete(zipPath); } catch { }
+
+            string csproj = Directory.EnumerateFiles(work, "DepotDownloaderMod.csproj", SearchOption.AllDirectories)
+                                .FirstOrDefault()
+                            ?? throw new FileNotFoundException("DepotDownloaderMod.csproj missing from the source archive");
+            PatchForNet8(csproj);
+
+            // A pinned SDK version this machine doesn't have would fail the build for no reason.
+            foreach (string pinned in Directory.EnumerateFiles(work, "global.json", SearchOption.AllDirectories))
+                try { File.Delete(pinned); } catch { }
+
+            Directory.CreateDirectory(ToolDir);
+            var psi = DotnetStartInfo(dotnet);
+            foreach (string a in new[]
+            {
+                "publish", csproj, "-c", "Release", "-r", LinuxRid,
+                "--self-contained", "false", "-o", ToolDir, "-v", "quiet", "--nologo",
+            }) psi.ArgumentList.Add(a);
+
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("dotnet publish did not start");
+            string stdout = await proc.StandardOutput.ReadToEndAsync(ct);
+            string stderr = await proc.StandardError.ReadToEndAsync(ct);
+            await proc.WaitForExitAsync(ct);
+
+            if (proc.ExitCode != 0 || !File.Exists(ExePath))
+            {
+                log.LogDebug("Building the Linux downloader failed ({Code}): {Out} {Err}",
+                    proc.ExitCode, Tail(stdout), Tail(stderr));
+                return null;
+            }
+
+            MakeExecutable(ExePath);
+            cache.DepotDownloaderVersion = AppConfig.DepotDownloaderSourceRef;
+            cache.DepotDownloaderCheckedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            log.LogInformation("Built DepotDownloaderMod for {Rid} into {Dir}", LinuxRid, ToolDir);
+            return ExePath;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            log.LogDebug(ex, "Building the Linux downloader failed");
+            return null;
+        }
+        finally
+        {
+            try { Directory.Delete(work, recursive: true); } catch { /* temp leftovers are harmless */ }
+        }
+    }
+
+    /// <summary>
+    /// Make the Mod's source build under net8.0: retarget the project and drop the one net9-only type
+    /// it uses. Idempotent, so a re-run over a half-patched tree is fine.
+    /// </summary>
+    private static void PatchForNet8(string csproj)
+    {
+        string text = File.ReadAllText(csproj);
+        string retargeted = Regex.Replace(text, @"<TargetFramework>net\d+\.\d+</TargetFramework>",
+            "<TargetFramework>net8.0</TargetFramework>");
+        if (retargeted != text) File.WriteAllText(csproj, retargeted);
+
+        string session = Path.Combine(Path.GetDirectoryName(csproj)!, "Steam3Session.cs");
+        if (!File.Exists(session)) return;
+        string code = File.ReadAllText(session);
+        string patched = code.Replace("private readonly Lock steamLock = new();",
+                                      "private readonly object steamLock = new();");
+        if (patched != code) File.WriteAllText(session, patched);
+    }
+
+    /// <summary>
+    /// The .NET SDK to compile with. Verified by running it: on Debian/Ubuntu a <c>/usr/bin/dotnet</c>
+    /// shim can exist while the real host is missing ("libhostfxr.so not found"), and picking it would
+    /// fail the build with a confusing message.
+    /// </summary>
+    private static async Task<string?> FindDotnetAsync(CancellationToken ct)
+    {
+        var candidates = new List<string>();
+        if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } root)
+            candidates.Add(Path.Combine(root, "dotnet"));
+        candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet", "dotnet"));
+        candidates.Add("/usr/lib/dotnet/dotnet");
+        candidates.Add("/usr/share/dotnet/dotnet");
+        candidates.Add("dotnet");
+
+        foreach (string exe in candidates.Distinct(StringComparer.Ordinal))
+        {
+            if (Path.IsPathRooted(exe) && !File.Exists(exe)) continue;
+            try
+            {
+                var psi = new ProcessStartInfo(exe)
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                psi.ArgumentList.Add("--list-sdks");
+                using var p = Process.Start(psi);
+                if (p is null) continue;
+                string output = await p.StandardOutput.ReadToEndAsync(ct);
+                await p.WaitForExitAsync(ct);
+                if (p.ExitCode == 0 && output.Trim().Length > 0) return exe;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { /* try the next candidate */ }
+        }
+        return null;
+    }
+
+    private static ProcessStartInfo DotnetStartInfo(string dotnet)
+    {
+        var psi = new ProcessStartInfo(dotnet)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WorkingDirectory = Path.GetDirectoryName(dotnet) ?? Environment.CurrentDirectory,
+        };
+        psi.Environment["DOTNET_ROOT"] = Path.GetDirectoryName(dotnet) ?? "";
+        psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+        psi.Environment["DOTNET_NOLOGO"] = "1";
+        psi.Environment["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1";
+        return psi;
+    }
+
+    private static void MakeExecutable(string path)
+    {
+        try
+        {
+            if (Platform.IsWindows) return;
+            File.SetUnixFileMode(path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
+        catch { /* a non-executable bit is a permissions problem the run will report */ }
+    }
+
+    private static string Tail(string s) => s.Length <= 800 ? s : s[^800..];
+
+    /// <summary>The install root of the runtime this process runs on, for framework-dependent children.</summary>
+    private static string? DotnetRoot()
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(typeof(object).Assembly.Location); // …/shared/Microsoft.NETCore.App/8.0.x
+            for (int i = 0; i < 3 && dir is not null; i++) dir = Path.GetDirectoryName(dir);
+            return dir;
+        }
+        catch { return null; }
     }
 
     // ── Input sourcing ───────────────────────────────────────────────
@@ -434,6 +727,14 @@ public partial class DepotDownloaderService(
                 RedirectStandardError = true,
                 WorkingDirectory = ToolDir,
             };
+
+            // The built Linux binary is framework-dependent. When the app was started from a desktop
+            // entry there is no DOTNET_ROOT in the environment, and the child would fail to find the
+            // runtime that is already running this process.
+            if (!Platform.IsWindows && DotnetRoot() is { Length: > 0 } runtimeRoot
+                && (!psi.Environment.TryGetValue("DOTNET_ROOT", out string? currentRoot)
+                    || string.IsNullOrEmpty(currentRoot)))
+                psi.Environment["DOTNET_ROOT"] = runtimeRoot;
             // ArgumentList quotes each value itself, so paths with spaces need no manual escaping.
             // Deliberately NO -username/-qr (would prompt) and NO -loginid (ignored when anonymous).
             // Both resolved by the run loop before we get here: the id from the owning app for a shared

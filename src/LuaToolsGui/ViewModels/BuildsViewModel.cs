@@ -1,12 +1,10 @@
 ﻿using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.RegularExpressions;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
 using LuaToolsGui.Services.Downloads;
-using Microsoft.Win32;
 
 namespace LuaToolsGui.ViewModels;
 
@@ -603,15 +601,15 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     }
 
     [RelayCommand]
-    private void DeleteVariant()
+    private async Task DeleteVariant()
     {
         if (ActiveGame is not { } game || SelectedVariant?.Variant is not { } variant) return;
 
-        var result = MessageBox.Show(
-            string.Format(Resources.Strings.Builds_Delete_Body, variant.DisplayLabel),
-            Resources.Strings.Builds_Delete_Title,
-            MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (result != MessageBoxResult.OK) return;
+        if (!await Platform.ConfirmAsync(
+                Resources.Strings.Builds_Delete_Title,
+                string.Format(Resources.Strings.Builds_Delete_Body, variant.DisplayLabel),
+                MessageKind.Warning))
+            return;
 
         if (_vault.Delete(game.AppId, variant.Hash)) RefreshVariants();
     }
@@ -877,14 +875,11 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
     /// <summary>Pick a different destination without leaving select mode or losing the ticks.</summary>
     [RelayCommand]
-    private void ChangeDepotFolder()
+    private async Task ChangeDepotFolder()
     {
-        var dialog = new OpenFolderDialog
-        {
-            Title = Resources.Strings.Builds_Select_ChooseFolder,
-            InitialDirectory = DepotOutDir,
-        };
-        if (dialog.ShowDialog() == true) DepotOutDir = dialog.FolderName;
+        if (await Platform.PickFolderAsync(Resources.Strings.Builds_Select_ChooseFolder, DepotOutDir)
+            is { } folder)
+            DepotOutDir = folder;
     }
 
     private void OnPickChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -1078,27 +1073,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     /// Registry rather than SHGetKnownFolderPath deliberately — this codebase has no P/Invoke anywhere,
     /// and SteamService already resolves Steam's path the same way.
     /// </remarks>
-    private static string DownloadsFolder()
-    {
-        // FOLDERID_Downloads. "User Shell Folders" holds the unexpanded form (e.g. "%USERPROFILE%\..."),
-        // which is why it is read in preference to the expanded "Shell Folders" copy Windows keeps stale.
-        const string DownloadsGuid = "{374DE290-123F-4565-9164-39C4925E467B}";
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
-            if (key?.GetValue(DownloadsGuid) is string raw && raw.Length > 0)
-            {
-                string expanded = Environment.ExpandEnvironmentVariables(raw);
-                if (Directory.Exists(expanded)) return expanded;
-            }
-        }
-        catch { /* unreadable registry: fall through to the profile-relative guess */ }
-
-        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string guess = Path.Combine(profile, "Downloads");
-        return Directory.Exists(guess) ? guess : profile;
-    }
+    private static string DownloadsFolder() => Platform.DownloadsFolder();
 
     /// <summary>Queue ONE item covering the whole selection, then jump to Downloads.</summary>
     [RelayCommand]
@@ -1630,10 +1605,5 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         return $"{mb:0.#} MB";
     }
 
-    private static void OnUi(Action action)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess()) action();
-        else dispatcher.Invoke(action);
-    }
+    private static void OnUi(Action action) => Platform.Invoke(action);
 }

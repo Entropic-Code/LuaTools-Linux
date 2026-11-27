@@ -1,8 +1,5 @@
 ﻿using System.Collections.ObjectModel;
 using System.IO;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
@@ -36,7 +33,7 @@ public partial class LuaTileViewModel : ObservableObject
     private bool _nameIsPlaceholder; // cleared once a real name is resolved, so we stop re-fetching
 
     [ObservableProperty] private string _name;
-    [ObservableProperty] private ImageSource? _cover;
+    [ObservableProperty] private object? _cover;
     [ObservableProperty] private bool _isSelected;
 
     /// <summary>True once this app's full details are cached (so filters/sort can use it).</summary>
@@ -138,25 +135,8 @@ public partial class LuaTileViewModel : ObservableObject
         return local;
     }
 
-    /// <summary>Decode a local image file into a frozen, thumbnail-sized bitmap (off-UI, lock-free).</summary>
-    private static ImageSource? LoadFrozen(string path)
-    {
-        try
-        {
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad; // load fully, release the file handle
-            bmp.DecodePixelWidth = 248;                 // tile width. Faster decode, less memory
-            bmp.UriSource = new Uri(path, UriKind.Absolute);
-            bmp.EndInit();
-            bmp.Freeze();
-            return bmp;
-        }
-        catch
-        {
-            return null; // unreadable file → leave blank
-        }
-    }
+    /// <summary>Decode a local image file into a thumbnail-sized bitmap (off-UI, lock-free).</summary>
+    private static object? LoadFrozen(string path) => Platform.LoadImage(path, 248); // tile width
 
     private void SetName(string name)
     {
@@ -164,12 +144,7 @@ public partial class LuaTileViewModel : ObservableObject
         OnUi(() => Name = name);
     }
 
-    private static void OnUi(Action action)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess()) action();
-        else dispatcher.Invoke(action);
-    }
+    private static void OnUi(Action action) => Platform.Invoke(action);
 
     public bool Matches(string q) =>
         Name.Contains(q, StringComparison.OrdinalIgnoreCase) || AppId.ToString().Contains(q);
@@ -390,11 +365,10 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (tile is null || IsBusy) return;
 
-        var confirm = MessageBox.Show(
-            Resources.Strings.Manage_Steamless_Confirm_Body,
-            Resources.Strings.Manage_Steamless_Confirm_Title,
-            MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK) return;
+        if (!await Platform.ConfirmAsync(
+                Resources.Strings.Manage_Steamless_Confirm_Title,
+                Resources.Strings.Manage_Steamless_Confirm_Body, MessageKind.Warning))
+            return;
 
         IsBusy = true;
         IsProgressIndeterminate = true;
@@ -438,14 +412,13 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
 
     /// <summary>Confirm, then delete the &lt;appid&gt;.lua file and remove the tile from the grid.</summary>
     [RelayCommand]
-    private void Delete(LuaTileViewModel tile)
+    private async Task Delete(LuaTileViewModel tile)
     {
-        var result = MessageBox.Show(
-            string.Format(Resources.Strings.Manage_Delete_Body, tile.Name, tile.AppId),
-            Resources.Strings.Manage_Delete_Title,
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (result != MessageBoxResult.OK) return;
+        if (!await Platform.ConfirmAsync(
+                Resources.Strings.Manage_Delete_Title,
+                string.Format(Resources.Strings.Manage_Delete_Body, tile.Name, tile.AppId),
+                MessageKind.Warning))
+            return;
 
         try
         {
@@ -453,12 +426,12 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         }
         catch (Exception ex)
         {
-            MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_File, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            await Platform.AlertAsync(Resources.Strings.Manage_RemoveFailed_Title,
+                string.Format(Resources.Strings.Manage_RemoveFailed_File, ex.Message), MessageKind.Error);
             return;
         }
 
-        if (!TryDeleteFile(tile.FilePath, tile.Name)) return;
+        if (!await TryDeleteFile(tile.FilePath, tile.Name)) return;
         RemoveTile(tile);
     }
 
@@ -473,22 +446,21 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
 
     /// <summary>Delete all selected lua files after one confirm; offer a Steam restart afterwards.</summary>
     [RelayCommand]
-    private void DeleteSelected()
+    private async Task DeleteSelected()
     {
         var targets = _all.Where(t => t.IsSelected).ToList();
         if (targets.Count == 0) return;
 
-        var result = MessageBox.Show(
-            string.Format(Resources.Strings.Manage_DeleteMany_Body, targets.Count),
-            Resources.Strings.Manage_DeleteMany_Title,
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (result != MessageBoxResult.OK) return;
+        if (!await Platform.ConfirmAsync(
+                Resources.Strings.Manage_DeleteMany_Title,
+                string.Format(Resources.Strings.Manage_DeleteMany_Body, targets.Count),
+                MessageKind.Warning))
+            return;
 
         int failed = 0;
         foreach (var t in targets)
         {
-            if (TryDeleteFile(t.FilePath, t.Name, silent: true))
+            if (await TryDeleteFile(t.FilePath, t.Name, silent: true))
             {
                 t.SelectionChanged = null;
                 _all.Remove(t);
@@ -502,14 +474,14 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         SelectedCount = _all.Count(t => t.IsSelected);
 
         if (failed > 0)
-            MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_Count, failed),
-                Resources.Strings.Manage_RemoveFailed_Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            await Platform.AlertAsync(Resources.Strings.Manage_RemoveFailed_Title,
+                string.Format(Resources.Strings.Manage_RemoveFailed_Count, failed), MessageKind.Warning);
 
         // No restart prompt: OST/BST watch config/stplug-in, so deleting a lua un-applies it live.
     }
 
     /// <summary>Delete one lua file; returns false (and warns, unless silent) on failure.</summary>
-    private static bool TryDeleteFile(string path, string name, bool silent = false)
+    private static async Task<bool> TryDeleteFile(string path, string name, bool silent = false)
     {
         try
         {
@@ -519,8 +491,8 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         catch (Exception ex)
         {
             if (!silent)
-                MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_Named, name, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                await Platform.AlertAsync(Resources.Strings.Manage_RemoveFailed_Title,
+                    string.Format(Resources.Strings.Manage_RemoveFailed_Named, name, ex.Message), MessageKind.Error);
             return false;
         }
     }
@@ -635,12 +607,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         });
     }
 
-    private static void OnUi(Action action)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess()) action();
-        else dispatcher.Invoke(action);
-    }
+    private static void OnUi(Action action) => Platform.Invoke(action);
 
     [RelayCommand]
     private Task Refresh() => RefreshWithCooldownAsync(async () =>

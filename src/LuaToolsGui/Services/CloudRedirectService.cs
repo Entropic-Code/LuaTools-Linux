@@ -27,6 +27,9 @@ public class CloudRedirectService(GithubProxy gh)
     /// path, or null if it couldn't be obtained.</summary>
     public async Task<string?> EnsureToolAsync(IProgress<double?>? progress, CancellationToken ct = default)
     {
+        // The GUI manager is a Windows executable; nothing can run it here.
+        if (!Platform.IsWindows) return null;
+
         if (File.Exists(ExePath)) return ExePath;
 
         await _gate.WaitAsync(ct);

@@ -176,6 +176,9 @@ public class SteamAutoCrackService(
     public async Task<string?> EnsureToolAsync(
         IProgress<DownloadProgress>? progress, bool force = false, CancellationToken ct = default)
     {
+        // A net10.0-windows GUI executable; it cannot run here.
+        if (!Platform.IsWindows) return null;
+
         if (!force && File.Exists(ExePath) && CheckedRecently(cache.SteamAutoCrackCheckedAtMs)) return ExePath;
 
         await _gate.WaitAsync(ct);

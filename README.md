@@ -3,7 +3,7 @@
 
 </p>
 
-# LuaTools
+# LuaTools (But for linux)
 <p>
   <img align="right" height="250" src="https://github.com/user-attachments/assets/df083fb0-9be7-4690-9f0f-c8b0a73da881" />
 
@@ -39,6 +39,26 @@
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (the released installer bundles a
   check for the .NET 8 **Desktop Runtime** and installs it if missing; [building from source](https://github.com/madoiscool/LuaTools/blob/main/CONTRIBUTING.md#building-from-source--developing) needs
   the full SDK
+
+## Linux (Avalonia)
+
+`src/LuaToolsGui.Linux` is the Linux front end: the same models, view models and services as the
+Windows build, with an Avalonia UI, sharing the source files in `src/LuaToolsGui` (no fork).
+
+```bash
+# .NET 8 SDK required; a user-local install works too:
+#   curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 8.0 --install-dir "$HOME/.dotnet"
+export DOTNET_ROOT="$HOME/.dotnet"
+dotnet build src/LuaToolsGui.Linux/LuaToolsGui.Linux.csproj
+dotnet run   --project src/LuaToolsGui.Linux/LuaToolsGui.Linux.csproj
+```
+
+Steam is discovered in the standard native/snap/Flatpak locations. Lua and manifest installs go to the
+same `config/stplug-in` and `depotcache` folders the Windows client uses. The Windows-only subsystems
+(OpenSteamTools/BetterSteamTools DLL install, the store-page plugin loader, Steamless, SteamAutoCrack,
+CloudRedirect GUI, Velopack self-update) are guarded and report that they are unavailable. Depot
+downloads work: the downloader is compiled from its pinned source on first use (needs the .NET SDK and
+network once), and `LUATOOLS_DEPOTDOWNLOADER=/path/to/binary` overrides that. See `DECISIONS.md`.
 
 ## Installation
 You can find release builds on the [luatools website](https://lua.tools/app) or in the [releases](https://github.com/madoiscool/LuaTools/releases/latest) tab. 

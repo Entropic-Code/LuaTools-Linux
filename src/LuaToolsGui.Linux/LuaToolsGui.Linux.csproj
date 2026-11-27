@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>LuaTools</AssemblyName>
+    <RootNamespace>LuaToolsGui</RootNamespace>
+    <AssemblyTitle>LuaTools</AssemblyTitle>
+    <Product>LuaTools</Product>
+    <Version>1.1.3</Version>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationIcon>../LuaToolsGui/icon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.6" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.6" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.6" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Markdig" Version="0.41.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.9" />
+    <PackageReference Include="Velopack" Version="1.2.0" />
+  </ItemGroup>
+
+  <!-- The Linux front end shares every toolkit-neutral file with the WPF app: models, view models and
+       the services layer. Only the *.Windows.cs partials, the WPF toast/update implementations and the
+       XAML/view layer stay platform-specific. -->
+  <ItemGroup>
+    <Compile Include="../LuaToolsGui/AppConfig.cs" Link="AppConfig.cs" />
+    <Compile Include="../LuaToolsGui/Models/**/*.cs" Link="Models/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../LuaToolsGui/ViewModels/**/*.cs" Link="ViewModels/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../LuaToolsGui/Services/**/*.cs"
+             Exclude="../LuaToolsGui/Services/**/*.Windows.cs;../LuaToolsGui/Services/ToastService.cs;../LuaToolsGui/Services/UpdateService.cs;../LuaToolsGui/Services/ProxiedFileDownloader.cs"
+             Link="Services/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../LuaToolsGui/Resources/Strings.Designer.cs" Link="Resources/Strings.Designer.cs" />
+    <EmbeddedResource Include="../LuaToolsGui/Resources/Strings*.resx"
+                      LogicalName="LuaToolsGui.Resources.%(Filename).resources" />
+    <AvaloniaResource Include="../LuaToolsGui/icon.ico" Link="Assets/icon.ico" />
+  </ItemGroup>
+
+</Project>

@@ -219,6 +219,14 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
             return ModeInstallResult.Ok();
         }
 
+        // OST/BST are Windows DLL loaders (dwmapi/xinput hijacks beside steam.exe). There is nothing to
+        // place in a Linux Steam root, so the managed modes stay unavailable and Custom is the supported
+        // choice; luas/manifests still go to the same config/stplug-in and depotcache folders.
+        if (!Platform.IsWindows)
+            return ModeInstallResult.Fail(
+                "OpenSteamTools and BetterSteamTools are Windows DLL loaders. On Linux, choose Custom and " +
+                "install your own backend; this app still writes luas and manifests into Steam.");
+
         string? root = steam.EffectivePath;
         if (root is null || !steam.IsValid)
             return ModeInstallResult.Fail(Resources.Strings.Err_SteamNotFound);

@@ -1,0 +1,182 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Name="Root"
+             x:Class="LuaToolsGui.Views.FixesView"
+             x:DataType="vm:FixesViewModel">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+            <TextBlock Classes="page-title" Text="{x:Static res:Strings.Fixes_Title}" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Margin="16,0" VerticalAlignment="Center"
+                     Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
+                     Text="{Binding SearchText, Mode=TwoWay}" />
+            <CheckBox Grid.Column="2" VerticalAlignment="Center" Content="{x:Static res:Strings.Fixes_MyGames}"
+                      IsChecked="{Binding MyGamesOnly}" ToolTip.Tip="{Binding MyGamesHint}" />
+            <ComboBox Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center"
+                      ItemsSource="{Binding PageSizeOptions}" SelectedItem="{Binding SelectedPageSize}" />
+            <Button Grid.Column="4" Margin="8,0,0,0" Content="{x:Static res:Strings.Manage_Refresh}"
+                    Command="{Binding RefreshCommand}" />
+        </Grid>
+
+        <!-- Tag filter -->
+        <ItemsControl Grid.Row="1" Margin="0,10,0,0" ItemsSource="{Binding Tags}"
+                      IsVisible="{Binding HasFixTags}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Margin="0,0,6,6" FontSize="11" Padding="10,3"
+                            Content="{Binding Name}"
+                            Command="{Binding $parent[UserControl].((vm:FixesViewModel)DataContext).SelectTagCommand}"
+                            CommandParameter="{Binding Id}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Games -->
+        <ScrollViewer Grid.Row="2" Margin="0,10,0,0">
+            <StackPanel>
+                <TextBlock Classes="muted" Text="{x:Static res:Strings.Common_Loading}" IsVisible="{Binding IsLoading}" />
+                <TextBlock Classes="muted" Text="{Binding EmptyMessage}" IsVisible="{Binding IsEmpty}" />
+
+                <ItemsControl ItemsSource="{Binding Items}" IsVisible="{Binding ShowItems}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Margin="0,0,12,12" Padding="0" Background="Transparent"
+                                    Tag="{Binding}" Click="OpenGame_Click">
+                                <Border Classes="tile" Width="196" Padding="0">
+                                    <StackPanel>
+                                        <Border Height="92" Background="#11ffffff" ClipToBounds="True"
+                                                CornerRadius="10,10,0,0">
+                                            <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <StackPanel Margin="10,8,10,10" Spacing="2">
+                                            <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="{Binding Name}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="tiny" Text="{Binding AppId}" />
+                                            <TextBlock Classes="tiny" Text="{Binding FixCountLabel}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6"
+                    Margin="0,8,0,0" IsVisible="{Binding ShowPager}">
+            <Button Content="‹" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanGoPrev}" />
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding PageLabel}" />
+            <Button Content="›" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoNext}" />
+        </StackPanel>
+
+        <!-- Game detail -->
+        <Border Grid.RowSpan="4" Background="#cc02040a" IsVisible="{Binding IsDetailOpen}">
+            <Border Classes="card" Width="560" MaxHeight="620" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                    CornerRadius="0">
+                <ScrollViewer>
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto" DataContext="{Binding SelectedGame}">
+                            <StackPanel>
+                                <TextBlock FontSize="18" FontWeight="Bold" Text="{Binding Name}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Classes="tiny" Text="{Binding AppId}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                <Button Content="{x:Static res:Strings.Common_CopyAppId}"
+                                        Command="{Binding DataContext.CopyAppIdCommand, ElementName=Root}"
+                                        CommandParameter="{Binding}" />
+                                <Button Content="{x:Static res:Strings.Common_ShowInFolder}"
+                                        Command="{Binding DataContext.ShowInFolderCommand, ElementName=Root}"
+                                        CommandParameter="{Binding}" />
+                                <Button Content="×" Command="{Binding DataContext.CloseDetailCommand, ElementName=Root}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding FixTags}" IsVisible="{Binding HasFixTags}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Margin="0,0,6,6" FontSize="11" Padding="9,2" Content="{Binding Name}"
+                                            Command="{Binding $parent[UserControl].((vm:FixesViewModel)DataContext).SelectFixTagCommand}"
+                                            CommandParameter="{Binding Id}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Classes="muted" Text="{x:Static res:Strings.Fixes_Loading}"
+                                   IsVisible="{Binding IsLoadingFixes}" />
+
+                        <ItemsControl ItemsSource="{Binding Fixes}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Classes="tile" Margin="0,0,0,8" Padding="12">
+                                        <StackPanel Spacing="6">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel>
+                                                    <TextBlock FontWeight="SemiBold" Text="{Binding Title}"
+                                                               TextWrapping="Wrap" />
+                                                    <TextBlock Classes="tiny" Text="{Binding DateLabel}" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Description}" />
+                                            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{Binding FixHint}" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button Content="{x:Static res:Strings.Fixes_Manifest}"
+                                                        IsVisible="{Binding HasManifest}"
+                                                        IsEnabled="{Binding CanDownloadManifest}"
+                                                        Command="{Binding $parent[UserControl].((vm:FixesViewModel)DataContext).DownloadManifestCommand}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Content="{x:Static res:Strings.Fixes_Fix}"
+                                                        IsVisible="{Binding HasFix}"
+                                                        IsEnabled="{Binding CanDownloadFix}"
+                                                        Command="{Binding $parent[UserControl].((vm:FixesViewModel)DataContext).DownloadFixCommand}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Content="{x:Static res:Strings.Fixes_Revert}"
+                                                        IsVisible="{Binding HasApplied}"
+                                                        Command="{Binding $parent[UserControl].((vm:FixesViewModel)DataContext).RevertFixCommand}"
+                                                        CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Border>
+
+        <!-- Revert confirmation -->
+        <Border Grid.RowSpan="4" Background="#cc02040a" IsVisible="{Binding IsConfirmingRevert}">
+            <Border Classes="card" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="10">
+                    <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ConfirmRevertTitle}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ConfirmRevertBody}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Content="{x:Static res:Strings.Fixes_Revert_Cancel}"
+                                Command="{Binding CancelRevertConfirmCommand}" />
+                        <Button Classes="danger" Content="{x:Static res:Strings.Fixes_Revert}"
+                                Command="{Binding ConfirmRevertCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>

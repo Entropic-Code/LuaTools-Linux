@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Class="LuaToolsGui.Views.HomeView"
+             xmlns:views="clr-namespace:LuaToolsGui.Views"
+             x:DataType="vm:HomeViewModel">
+    <Grid>
+    <ScrollViewer>
+        <StackPanel MaxWidth="760" Margin="8,16,16,24" HorizontalAlignment="Left">
+
+            <TextBlock Classes="page-title" Text="{x:Static res:Strings.Home_Welcome}" />
+
+            <!-- Stat tiles -->
+            <Grid Margin="0,18,0,0" ColumnDefinitions="*,*">
+                <Border Grid.Column="0" Classes="card" Margin="0,0,6,0">
+                    <Button Background="Transparent" Padding="0" HorizontalContentAlignment="Left"
+                            Command="{Binding OpenManageCommand}">
+                        <StackPanel>
+                            <TextBlock FontSize="28" FontWeight="Bold" Foreground="#a78bfa"
+                                       Text="{Binding GameCount}" />
+                            <TextBlock Classes="muted" Text="{x:Static res:Strings.Home_LuasOnBoard}" />
+                        </StackPanel>
+                    </Button>
+                </Border>
+
+                <Border Grid.Column="1" Classes="card" Margin="6,0,0,0">
+                    <StackPanel Spacing="4">
+                        <Button Background="Transparent" Padding="0" HorizontalContentAlignment="Left"
+                                Command="{Binding OpenPluginCommand}">
+                            <StackPanel>
+                                <TextBlock Classes="tiny" Text="{x:Static res:Strings.Home_PluginStatus}" />
+                                <TextBlock Margin="0,4,0,0" FontSize="15" FontWeight="SemiBold"
+                                           Foreground="{Binding PluginStatusColor}"
+                                           Text="{Binding PluginStatusText}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="accent" HorizontalAlignment="Left" Content="{x:Static res:Strings.Plugin_Btn_Install}"
+                                Command="{Binding InstallPluginCommand}"
+                                IsEnabled="{Binding NotInstallingPlugin}"
+                                IsVisible="{Binding ShowPluginInstall}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Steam + account + mode status -->
+            <Border Classes="card" Margin="0,12,0,0" Padding="10,6">
+                <StackPanel Spacing="2">
+                    <Button Classes="nav" Command="{Binding OpenSettingsCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="Steam" FontSize="12.5" FontWeight="SemiBold" Width="48" />
+                            <TextBlock Classes="muted" Text="{Binding SteamStatus}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="nav" Command="{Binding OpenSettingsCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="Account" FontSize="12.5" FontWeight="SemiBold" Width="48" />
+                            <TextBlock Classes="muted" Text="{Binding AccountStatus}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="nav" Command="{Binding OpenModeCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="Mode" FontSize="12.5" FontWeight="SemiBold" Width="48" />
+                            <TextBlock Classes="muted" Text="{Binding ModeStatus}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Drag-and-drop install -->
+            <views:DropZone Margin="0,12,0,0" DataContext="{Binding Drop}" />
+
+            <!-- Recently added -->
+            <StackPanel Margin="0,22,0,0" IsVisible="{Binding HasRecent}">
+                <TextBlock Classes="section-title" Text="{x:Static res:Strings.Home_RecentlyAdded}" />
+                <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding Recent}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Margin="0,0,12,12" Padding="0" Background="Transparent"
+                                    Click="Recent_Click"
+                                    ToolTip.Tip="{x:Static res:Strings.Home_ViewDetails}"
+                                    Tag="{Binding}">
+                                <Border Classes="tile" Width="170" Padding="0">
+                                    <StackPanel>
+                                        <Border Height="80" Background="#11ffffff" ClipToBounds="True"
+                                                CornerRadius="10,10,0,0">
+                                            <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <TextBlock Margin="10,8,10,10" FontSize="12.5" FontWeight="SemiBold"
+                                                   Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+    <views:ConfirmOverlay DataContext="{Binding Drop}" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Name="Root"
+             x:Class="LuaToolsGui.Views.PluginView"
+             x:DataType="vm:PluginViewModel">
+    <ScrollViewer>
+        <StackPanel MaxWidth="720" Margin="8,16,16,24" HorizontalAlignment="Left" Spacing="12">
+
+            <TextBlock Classes="page-title" Text="{x:Static res:Strings.Plugin_Title}" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Plugin_Subtitle}" />
+
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel>
+                            <TextBlock Classes="section-title" Text="{x:Static res:Strings.Plugin_CardTitle}" />
+                            <TextBlock Classes="muted" Text="{Binding InstallButtonText}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Static res:Strings.Plugin_Btn_CheckForUpdates}"
+                                    Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding NotBusy}" />
+                            <Button Classes="accent" Content="{Binding InstallButtonText}"
+                                    Command="{Binding InstallCommand}"
+                                    IsEnabled="{Binding NotBusy}"
+                                    IsVisible="{Binding !CanUninstall}" />
+                            <Button Content="{x:Static res:Strings.Plugin_Btn_Uninstall}"
+                                    Command="{Binding UninstallCommand}"
+                                    IsEnabled="{Binding NotBusy}"
+                                    IsVisible="{Binding CanUninstall}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <ProgressBar Height="5" Minimum="0" Maximum="100" Value="{Binding Progress}"
+                                 IsIndeterminate="{Binding IsProgressIndeterminate}"
+                                 IsVisible="{Binding IsBusy}" />
+
+                    <Grid ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto" Margin="0,4,0,0">
+                        <TextBlock Classes="tiny" Text="{x:Static res:Strings.Plugin_Row_Frontend}" />
+                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding FrontendStatus}" />
+
+                        <TextBlock Grid.Row="1" Classes="tiny" Margin="0,6,0,0"
+                                   Text="{x:Static res:Strings.Plugin_Row_Loader}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Classes="muted"
+                                   Text="{Binding DllStatus}" />
+
+                        <TextBlock Grid.Row="2" Classes="tiny" Margin="0,6,0,0"
+                                   Text="{x:Static res:Strings.Plugin_Row_InstalledVersion}" />
+                        <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,6,0,0" Orientation="Horizontal" Spacing="8">
+                            <TextBlock Classes="muted" Text="{Binding InstalledVersion}" />
+                            <TextBlock Classes="muted" Text="{Binding LatestVersion}" />
+                            <Border Background="#3a2f14" CornerRadius="5" Padding="6,1"
+                                    IsVisible="{Binding UpdateAvailable}">
+                                <TextBlock FontSize="10.5" Foreground="#fbbf24"
+                                           Text="{x:Static res:Strings.Plugin_Badge_UpdateAvailable}" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Foreground="#fbbf24" TextWrapping="Wrap" Text="{Binding StatusLine}"
+                               IsVisible="{Binding StatusLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="{x:Static res:Strings.Plugin_Millennium_Coexisting}"
+                               IsVisible="{Binding MillenniumCoexisting}" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="section-title" Text="{x:Static res:Strings.Plugin_About_Header}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Plugin_Feature_StoreButton}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Plugin_Feature_AutoUpdate}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Plugin_Feature_Millennium}" />
+                    <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Plugin_Footer}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

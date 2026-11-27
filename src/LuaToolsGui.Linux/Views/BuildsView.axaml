@@ -1,0 +1,194 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Name="Root"
+             x:Class="LuaToolsGui.Views.BuildsView"
+             x:DataType="vm:BuildsViewModel">
+    <Grid ColumnDefinitions="300,*" RowDefinitions="Auto,*">
+
+        <StackPanel Grid.RowSpan="2" Grid.Column="0" Margin="8,16,12,16" Spacing="8">
+            <TextBlock Classes="page-title" FontSize="20" Text="{x:Static res:Strings.Builds_Title}" />
+            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Builds_Subtitle}" />
+            <TextBox Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
+                     Text="{Binding SearchText, Mode=TwoWay}" />
+            <Grid ColumnDefinitions="*,Auto">
+                <ComboBox ItemsSource="{Binding PageSizeOptions}" SelectedItem="{Binding SelectedPageSize}" />
+                <Button Grid.Column="1" Margin="6,0,0,0" Content="{x:Static res:Strings.Manage_Refresh}"
+                        Command="{Binding RefreshCommand}" />
+            </Grid>
+
+            <TextBlock Classes="muted" Text="{x:Static res:Strings.Manage_LoadingGames}"
+                       IsVisible="{Binding IsLoading}" />
+            <TextBlock Classes="muted" Text="{Binding EmptyMessage}" IsVisible="{Binding IsEmpty}" />
+
+            <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedGame}"
+                     Background="Transparent" BorderThickness="0">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel>
+                            <TextBlock FontSize="12.5" Text="{Binding Name}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="tiny" Text="{Binding AppId}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6"
+                        IsVisible="{Binding ShowPager}">
+                <Button Content="‹" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanGoPrev}" />
+                <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding PageLabel}" />
+                <Button Content="›" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoNext}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock Grid.Row="1" Grid.Column="1" Classes="muted" VerticalAlignment="Top" Margin="24"
+                   Text="{x:Static res:Strings.Builds_NoSelection}" IsVisible="{Binding !HasSelection}" />
+
+        <ScrollViewer Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Margin="0,16,16,16"
+                      IsVisible="{Binding HasSelection}">
+            <StackPanel Spacing="12" MaxWidth="720" HorizontalAlignment="Left">
+
+                <Grid ColumnDefinitions="*,Auto" DataContext="{Binding ActiveGame}">
+                    <StackPanel>
+                        <TextBlock FontSize="20" FontWeight="Bold" Text="{Binding Name}" TextWrapping="Wrap" />
+                        <TextBlock Classes="tiny" Text="{Binding AppId}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" VerticalAlignment="Center"
+                            Content="{x:Static res:Strings.Nav_Manage}"
+                            Command="{Binding DataContext.OpenInManageCommand, ElementName=Root}" />
+                </Grid>
+
+                <!-- Variants -->
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="section-title" Text="{x:Static res:Strings.Builds_Title}" />
+                        <ListBox ItemsSource="{Binding Variants}" SelectedItem="{Binding SelectedVariant}"
+                                 Background="Transparent" BorderThickness="0">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Classes="tile" Margin="0,0,0,6" Padding="10,8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock FontWeight="SemiBold" Text="{Binding Label}" />
+                                                    <Border Background="#3a2f14" CornerRadius="5" Padding="6,1"
+                                                            IsVisible="{Binding IsActive}">
+                                                        <TextBlock FontSize="10.5" Foreground="#fbbf24"
+                                                                   Text="{x:Static res:Strings.Builds_Active}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Classes="tiny" Text="{Binding Meta}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                <Button Content="{x:Static res:Strings.Builds_Action_Apply}"
+                                                        Command="{Binding $parent[UserControl].((vm:BuildsViewModel)DataContext).ApplyCommand}" />
+                                                <Button Content="{x:Static res:Strings.Builds_Action_Edit}"
+                                                        Command="{Binding $parent[UserControl].((vm:BuildsViewModel)DataContext).EditCommand}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="{x:Static res:Strings.Builds_Action_Rename}"
+                                    Command="{Binding StartRenameCommand}" IsEnabled="{Binding CanRename}" />
+                            <Button Classes="danger" Content="{x:Static res:Strings.Builds_Action_Delete}"
+                                    Command="{Binding DeleteVariantCommand}" IsEnabled="{Binding CanDelete}"
+                                    ToolTip.Tip="{x:Static res:Strings.Builds_Delete_ActiveTip}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsRenaming}">
+                            <TextBox Width="220" Text="{Binding RenameText, Mode=TwoWay}"
+                                     Watermark="{x:Static res:Strings.Builds_RenamePlaceholder}" />
+                            <Button Content="{x:Static res:Strings.Builds_Action_Save}"
+                                    Command="{Binding CommitRenameCommand}" />
+                            <Button Content="{x:Static res:Strings.Builds_Action_Cancel}"
+                                    Command="{Binding CancelRenameCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Lua editor -->
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="section-title" Text="{x:Static res:Strings.Builds_Editor_Title}" />
+                        <TextBox AcceptsReturn="True" MinHeight="220" FontFamily="monospace"
+                                 Text="{Binding EditorText, Mode=TwoWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="{x:Static res:Strings.Builds_Action_Save}"
+                                    Command="{Binding SaveEditCommand}" />
+                            <Button Content="{x:Static res:Strings.Builds_Action_SaveAsNew}"
+                                    Command="{Binding SaveAsPresetCommand}" />
+                            <Button Content="{x:Static res:Strings.Builds_Action_SaveAsPreset}"
+                                    Command="{Binding SaveInPlaceCommand}"
+                                    IsVisible="{Binding HasEditBase}"
+                                    ToolTip.Tip="{Binding SaveInPlaceLabel}" />
+                            <Button Content="{x:Static res:Strings.Builds_Action_Cancel}"
+                                    Command="{Binding CancelEditCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Depot download -->
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="section-title" Text="{x:Static res:Strings.Builds_Select_Title}" />
+                        <TextBlock Classes="tiny" TextWrapping="Wrap"
+                                   Text="{x:Static res:Strings.Builds_Select_SharedHint}" />
+
+                        <StackPanel Spacing="6" IsVisible="{Binding IsSelectMode}">
+                            <TextBox Watermark="{x:Static res:Strings.Builds_Depot_Search}"
+                                     Text="{Binding DepotSearchText, Mode=TwoWay}" />
+                            <TextBlock Classes="muted" Text="{x:Static res:Strings.Manage_LoadingDepotInfo}"
+                                       IsVisible="{Binding IsLoadingDepots}" />
+                            <TextBlock Classes="muted" Text="{x:Static res:Strings.Builds_Depot_NoMatch}"
+                                       IsVisible="{Binding HasNoDepotMatches}" />
+
+                            <ScrollViewer MaxHeight="240">
+                                <ItemsControl ItemsSource="{Binding DepotPicks}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          IsEnabled="{Binding CanDownload}" />
+                                                <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                                    <TextBlock FontSize="12.5" Text="{Binding Title}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Classes="tiny" Text="{Binding Meta}" />
+                                                    <TextBlock Classes="tiny" Foreground="#f87171"
+                                                               Text="{Binding BlockReason}"
+                                                               IsVisible="{Binding BlockReason, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="{x:Static res:Strings.Builds_Select_All}"
+                                        Command="{Binding SelectAllDepotsCommand}" />
+                                <Button Content="{x:Static res:Strings.Settings_Change}"
+                                        Command="{Binding ChangeDepotFolderCommand}" />
+                                <Button Classes="accent" Content="{x:Static res:Strings.Builds_Action_Download}"
+                                        Command="{Binding StartDepotDownloadCommand}"
+                                        IsEnabled="{Binding HasDepotSelection}" />
+                                <Button Content="{x:Static res:Strings.Builds_Action_Cancel}"
+                                        Command="{Binding CancelDepotDownloadCommand}" />
+                            </StackPanel>
+                            <TextBlock Classes="tiny" Text="{Binding DepotOutDir}" TextWrapping="Wrap" />
+                            <TextBlock Classes="tiny" Text="{Binding SpaceLabel}" />
+                            <TextBlock Classes="tiny" Foreground="#fbbf24"
+                                       Text="{x:Static res:Strings.Builds_Depot_InactiveNote}" />
+                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding DepotError}"
+                                       IsVisible="{Binding DepotError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

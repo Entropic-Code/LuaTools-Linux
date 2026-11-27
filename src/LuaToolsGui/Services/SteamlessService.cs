@@ -56,6 +56,9 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
     /// </remarks>
     public async Task<string?> EnsureToolAsync(IProgress<double?>? progress, CancellationToken ct = default)
     {
+        // Steamless ships a Windows .NET Framework CLI; there is no Linux build to fetch.
+        if (!Platform.IsWindows) return null;
+
         if (File.Exists(CliPath) && CheckedRecently(cache.SteamlessCheckedAtMs)) return CliPath;
 
         await _toolGate.WaitAsync(ct);

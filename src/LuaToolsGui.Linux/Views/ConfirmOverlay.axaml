@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Class="LuaToolsGui.Views.ConfirmOverlay"
+             x:DataType="vm:DropInstallViewModel"
+             IsVisible="{Binding IsConfirming}">
+    <Border Background="#cc02040a">
+        <Border Classes="card" MaxWidth="560" MaxHeight="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="10">
+                <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ConfirmTitle}" TextWrapping="Wrap" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Confirm_ReviewChanges}" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ConfirmNoChanges}"
+                           IsVisible="{Binding ConfirmNoChanges, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                <ScrollViewer MaxHeight="300">
+                    <StackPanel Spacing="8">
+                        <StackPanel Spacing="4" IsVisible="{Binding HasAdded}">
+                            <TextBlock Classes="tiny" Text="{x:Static res:Strings.Confirm_Adding}" />
+                            <ItemsControl ItemsSource="{Binding Added}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock FontSize="12" Text="{Binding Title}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Classes="tiny" Text="{Binding Meta}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel Spacing="4" IsVisible="{Binding HasRemoved}">
+                            <TextBlock Classes="tiny" Text="{x:Static res:Strings.Confirm_Removing}" />
+                            <ItemsControl ItemsSource="{Binding Removed}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock FontSize="12" Text="{Binding Title}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Classes="tiny" Text="{Binding Meta}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <Button Content="{x:Static res:Strings.Confirm_Skip}"
+                            Command="{Binding CancelOverwriteCommand}" />
+                    <Button Classes="accent" Content="{x:Static res:Strings.Confirm_ReviewChanges}"
+                            Command="{Binding ConfirmOverwriteCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Border>
+</UserControl>

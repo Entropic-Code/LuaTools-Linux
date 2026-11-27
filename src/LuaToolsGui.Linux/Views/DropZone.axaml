@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Name="Root"
+             x:Class="LuaToolsGui.Views.DropZone"
+             x:DataType="vm:DropInstallViewModel">
+    <Border x:Name="Box"
+            Background="#0dffffff"
+            BorderBrush="#1fffffff"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="16"
+            DragDrop.AllowDrop="True">
+        <StackPanel Spacing="6">
+            <TextBlock FontSize="13" FontWeight="SemiBold" Text="{x:Static res:Strings.Drop_Title}" />
+            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Drop_LinkHint}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="{x:Static res:Strings.Drop_BrowseFiles}" Click="OnBrowseClick" />
+                <TextBlock Classes="muted" VerticalAlignment="Center"
+                           Text="{Binding ResultText}" IsVisible="{Binding HasResult}" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

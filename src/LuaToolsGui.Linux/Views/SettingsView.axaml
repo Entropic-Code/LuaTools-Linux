@@ -1,0 +1,196 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Name="Root"
+             x:Class="LuaToolsGui.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+    <ScrollViewer>
+        <StackPanel MaxWidth="720" Margin="8,16,16,24" HorizontalAlignment="Left" Spacing="14">
+
+            <TextBlock Classes="page-title" Text="{x:Static res:Strings.Settings_Title}" />
+
+            <!-- Login-required banner from a guest action -->
+            <Border Classes="card" Background="#221b2f" IsVisible="{Binding LoginRequiredMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding LoginRequiredMessage}" />
+                    <Button Grid.Column="1" Content="×" Command="{Binding DismissLoginRequiredCommand}" />
+                </Grid>
+            </Border>
+
+            <!-- Account -->
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{x:Static res:Strings.Settings_Section_Account}" />
+                <Border Classes="card">
+                    <StackPanel Spacing="10">
+                        <StackPanel IsVisible="{Binding IsRealUser}" Spacing="2">
+                            <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
+                            <TextBlock Classes="muted" Text="{Binding Email}" />
+                            <Button HorizontalAlignment="Left" Margin="0,6,0,0"
+                                    Content="{x:Static res:Strings.Settings_SignOut}"
+                                    Command="{Binding SignOutCommand}" />
+                        </StackPanel>
+
+                        <StackPanel IsVisible="{Binding IsGuest}" Spacing="8">
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="{x:Static res:Strings.Settings_BrowsingAsGuest}" />
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="{x:Static res:Strings.Settings_GuestHint}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Classes="accent" Content="{x:Static res:Strings.Settings_SignInDiscord}"
+                                        Command="{Binding SignInCommand}" IsVisible="{Binding !SignInCommand.IsRunning}" />
+                                <ProgressBar Width="60" Height="4" IsIndeterminate="True"
+                                             IsVisible="{Binding SignInCommand.IsRunning}" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox Width="220" Watermark="{x:Static res:Strings.Settings_BotCode_Placeholder}"
+                                         Text="{Binding CodeInput, Mode=TwoWay}" />
+                                <Button Content="{x:Static res:Strings.Settings_BotCode_Redeem}"
+                                        Command="{Binding SignInWithCodeCommand}"
+                                        IsEnabled="{Binding CanRedeemCode}" />
+                            </StackPanel>
+                            <TextBlock Classes="tiny" Foreground="#f87171" Text="{Binding CodeError}"
+                                       IsVisible="{Binding CodeError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_BotCode_Hint}" />
+                        </StackPanel>
+
+                        <!-- Bot-account re-link banner -->
+                        <Border Classes="card" Background="#22201a" IsVisible="{Binding ShowBotLinkBanner}">
+                            <StackPanel Spacing="6">
+                                <TextBlock FontWeight="SemiBold" Text="{x:Static res:Strings.Settings_BotLink_Title}" />
+                                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_BotLink_Body}" />
+                                <Button HorizontalAlignment="Left" Content="{x:Static res:Strings.Settings_BotLink_Dismiss}"
+                                        Command="{Binding DismissBotBannerCommand}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Steam -->
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{x:Static res:Strings.Settings_Section_Steam}" />
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="tiny" Text="{x:Static res:Strings.Settings_SteamLocation}" />
+                        <TextBlock Text="{Binding SteamPath}" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted" Text="{Binding SteamSource}" />
+                        <TextBlock Foreground="#fbbf24" TextWrapping="Wrap" Text="{Binding SteamWarning}"
+                                   IsVisible="{Binding SteamWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Static res:Strings.Settings_Change}"
+                                    Command="{Binding OverrideSteamFolderCommand}" />
+                            <Button Content="{x:Static res:Strings.Settings_ResetToAuto}"
+                                    Command="{Binding ClearSteamOverrideCommand}"
+                                    IsVisible="{Binding IsSteamOverridden}" />
+                            <Button Content="{x:Static res:Strings.Settings_Open}"
+                                    Command="{Binding OpenSteamFolderCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Install behavior -->
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{x:Static res:Strings.Settings_Section_Install}" />
+                <Border Classes="card">
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="2">
+                            <CheckBox IsChecked="{Binding AutoUpdateApps}" Content="{x:Static res:Strings.Settings_AutoUpdateApps}" />
+                            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_AutoUpdateApps_Hint}" />
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <CheckBox IsChecked="{Binding FastFetch}" Content="{x:Static res:Strings.Add_FastFetch}" />
+                            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Add_FastFetch_Hint}" />
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <CheckBox IsChecked="{Binding DonateKeys}" Content="{x:Static res:Strings.Settings_DonateKeys}" />
+                            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_DonateKeys_Hint}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="tiny" Text="{x:Static res:Strings.Settings_Dns}" />
+                            <ComboBox ItemsSource="{Binding DnsModeOptions}" SelectedItem="{Binding SelectedDnsMode}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Display}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_Dns_Hint}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Startup -->
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{x:Static res:Strings.Settings_Section_Startup}" />
+                <Border Classes="card">
+                    <StackPanel Spacing="12">
+                        <StackPanel Spacing="2">
+                            <CheckBox IsChecked="{Binding StartWithWindows}" Content="{x:Static res:Strings.Settings_StartWithWindows}" />
+                            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_StartWithWindows_Hint}" />
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <CheckBox IsChecked="{Binding MinimizeToTray}" Content="{x:Static res:Strings.Settings_MinimizeToTray}" />
+                            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_MinimizeToTray_Hint}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Language -->
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{x:Static res:Strings.Settings_Language}" />
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Display}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_Language_Hint}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Hubcap -->
+            <StackPanel Spacing="8">
+                <TextBlock Classes="section-title" Text="{x:Static res:Strings.Settings_Section_Hubcap}" />
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="tiny" Text="{x:Static res:Strings.Settings_HubcapKey}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBox Width="300" Text="{Binding HubcapKeyInput, Mode=TwoWay}"
+                                     IsEnabled="{Binding CanEditHubcapKey}"
+                                     Watermark="{x:Static res:Strings.Settings_HubcapKeyPlaceholder}" />
+                            <Button Content="{x:Static res:Strings.Settings_HubcapValidate}"
+                                    Command="{Binding ValidateAndSaveHubcapKeyCommand}" />
+                            <Button Content="{x:Static res:Strings.Settings_HubcapClear}"
+                                    Command="{Binding ClearHubcapKeyCommand}"
+                                    IsVisible="{Binding HubcapIsKeyConfigured}" />
+                        </StackPanel>
+                        <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Settings_HubcapKey_Hint}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding HubcapKeyStatus}" Foreground="{Binding HubcapKeyStatusColor}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4" IsVisible="{Binding ShowHubcapStats}">
+                            <TextBlock Classes="muted" Text="{Binding HubcapStatsText}" TextWrapping="Wrap" />
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding HubcapUsagePercent}" Height="6" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Static res:Strings.Settings_HubcapGetKey}"
+                                    Command="{Binding OpenHubcapCommand}" />
+                            <Button Content="{x:Static res:Strings.Settings_HubcapRefresh}"
+                                    Command="{Binding RefreshHubcapStatsCommand}"
+                                    IsVisible="{Binding ShowHubcapStats}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

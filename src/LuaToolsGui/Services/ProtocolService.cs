@@ -1,5 +1,4 @@
 using System.IO;
-using Microsoft.Win32;
 
 namespace LuaToolsGui.Services;
 
@@ -11,22 +10,8 @@ public static class ProtocolService
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "LuaToolsGui", "protocol_url.tmp");
 
-    public static void Register()
-    {
-        try
-        {
-            string exePath = Environment.ProcessPath ?? "";
-            using var key = Registry.CurrentUser.CreateSubKey(
-                $@"Software\Classes\{ProtocolName}\shell\open\command");
-            key.SetValue("", $"\"{exePath}\" \"%1\"");
-
-            using var protoKey = Registry.CurrentUser.CreateSubKey(
-                $@"Software\Classes\{ProtocolName}");
-            protoKey.SetValue("", "URL:LuaTools Protocol");
-            protoKey.SetValue("URL Protocol", "");
-        }
-        catch { }
-    }
+    public static void Register() =>
+        Platform.RegisterProtocol(ProtocolName, Environment.ProcessPath ?? "");
 
     public static (string? Action, long? AppId, bool Silent) Parse(string url)
     {

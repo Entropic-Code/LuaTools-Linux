@@ -5,7 +5,6 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
-using System.Windows;
 using LuaToolsGui.Services.Downloads;
 using LuaToolsGui.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -553,12 +552,11 @@ public class HttpServerService : IHostedService
         return (200, Json(new { success = true }));
     }
 
-    /// <summary>Marshal a fire-and-forget UI action onto the WPF dispatcher and ack immediately.</summary>
+    /// <summary>Marshal a fire-and-forget UI action onto the UI thread and ack immediately.</summary>
     private (int, string) OnUiThread(Action action)
     {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null) return (500, JsonErr("App not ready"));
-        dispatcher.InvokeAsync(() =>
+        if (!Platform.IsUiReady()) return (500, JsonErr("App not ready"));
+        Platform.Post(() =>
         {
             try { action(); }
             catch (Exception ex) { _log.LogWarning("UI action failed: {Message}", ex.Message); }

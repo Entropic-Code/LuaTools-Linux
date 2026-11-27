@@ -321,7 +321,7 @@ public class AuthService
         try
         {
             if (!File.Exists(AuthFile)) return null;
-            byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(AuthFile), null, DataProtectionScope.CurrentUser);
+            byte[] plain = Platform.Unprotect(File.ReadAllBytes(AuthFile));
             return JsonSerializer.Deserialize<StoredAuth>(plain);
         }
         catch
@@ -333,8 +333,7 @@ public class AuthService
     private static void SaveStored(StoredAuth auth)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(AuthFile)!);
-        byte[] enc = ProtectedData.Protect(
-            JsonSerializer.SerializeToUtf8Bytes(auth), null, DataProtectionScope.CurrentUser);
+        byte[] enc = Platform.Protect(JsonSerializer.SerializeToUtf8Bytes(auth));
 
         // The token file can be momentarily locked (another instance, AV, indexer). A failed
         // write must never break sign-in: the session is already live in memory. Persisting is

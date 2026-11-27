@@ -77,6 +77,13 @@ public static class AppConfig
     // first `.zip` asset, extracts it straight into ToolDir, and then expects DepotDownloaderMod.exe at the
     // archive ROOT (unlike PluginInstallerService, it has no single-top-level-folder hoisting).
     public const string DepotDownloaderRepo = "mendy-tools/DepotDownloaderMod";
+
+    // No Linux build of the Mod is published anywhere (the re-pack above is win-x64 only), and plain
+    // upstream DepotDownloader has neither -manifestfile nor -depotkeys, which is the whole reason this
+    // app runs it anonymously. So Linux compiles the Mod's own source once with the local SDK; pinned to
+    // a commit that builds against net8.0 after the two edits in DepotDownloaderService.PatchForNet8.
+    public const string DepotDownloaderSourceRepo = "SteamAutoCracks/DepotDownloaderMod";
+    public const string DepotDownloaderSourceRef = "c0f62fb7f020087f36ae76adfc51fde1446af344";
     public const string ManifestBackendUrl = "http://167.235.229.108";
     public const string ManifestBackendUserAgent = "secretgoonpoon";
 

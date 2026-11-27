@@ -1,0 +1,267 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Name="Root"
+             x:Class="LuaToolsGui.Views.DownloadView"
+             xmlns:views="clr-namespace:LuaToolsGui.Views"
+             x:DataType="vm:DownloadViewModel">
+    <Grid>
+        <ScrollViewer>
+            <StackPanel MaxWidth="820" Margin="8,16,16,24" HorizontalAlignment="Left" Spacing="12">
+
+                <StackPanel>
+                    <TextBlock Classes="page-title" Text="{x:Static res:Strings.Add_Title}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Add_Subtitle}" />
+                </StackPanel>
+
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBox Watermark="{x:Static res:Strings.Add_SearchPlaceholder}"
+                             Text="{Binding SearchText, Mode=TwoWay}" />
+                    <Button Grid.Column="1" Margin="8,0,0,0" Content="{x:Static res:Strings.Add_Fetch}"
+                            Command="{Binding FetchCommand}" IsEnabled="{Binding !IsChecking}" />
+                    <CheckBox Grid.Column="2" Margin="12,0,0,0" Content="{x:Static res:Strings.Add_FastFetch}"
+                              IsChecked="{Binding FastFetch}" ToolTip.Tip="{x:Static res:Strings.Add_FastFetch_Hint}" />
+                </Grid>
+
+                <!-- Search results -->
+                <Border Classes="card" Padding="6" IsVisible="{Binding IsResultsOpen}">
+                    <ItemsControl ItemsSource="{Binding SearchResults}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Background="Transparent"
+                                        Command="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).SelectResultCommand}"
+                                        CommandParameter="{Binding}">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Image Width="32" Height="32" Source="{Binding Icon, Converter={StaticResource UrlImage}}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" />
+                                            <TextBlock Classes="tiny" Text="{Binding AppId}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <!-- Featured strips -->
+                <StackPanel Spacing="8" IsVisible="{Binding ShowFeatured}">
+                    <StackPanel Spacing="6" IsVisible="{Binding HasTopSellers}">
+                        <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_Featured_TopSellers}" />
+                        <ItemsControl ItemsSource="{Binding TopSellers}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Margin="0,0,10,10" Padding="0" Background="Transparent"
+                                            Tag="{Binding}" Click="Featured_Click">
+                                        <Border Classes="tile" Width="170" Padding="0">
+                                            <StackPanel>
+                                                <Image Height="64" Stretch="UniformToFill"
+                                                       Source="{Binding Image, Converter={StaticResource UrlImage}}" />
+                                                <TextBlock Margin="8,6,8,8" FontSize="12"
+                                                           Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="6" IsVisible="{Binding HasNewReleases}">
+                        <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_Featured_NewReleases}" />
+                        <ItemsControl ItemsSource="{Binding NewReleases}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Margin="0,0,10,10" Padding="0" Background="Transparent"
+                                            Tag="{Binding}" Click="Featured_Click">
+                                        <Border Classes="tile" Width="170" Padding="0">
+                                            <StackPanel>
+                                                <Image Height="64" Stretch="UniformToFill"
+                                                       Source="{Binding Image, Converter={StaticResource UrlImage}}" />
+                                                <TextBlock Margin="8,6,8,8" FontSize="12"
+                                                           Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Drag-and-drop install -->
+                <views:DropZone DataContext="{Binding Drop}" />
+
+                <!-- Selected game -->
+                <StackPanel Spacing="10" IsVisible="{Binding HasDetails}">
+                    <ContentControl Content="{Binding Details}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                                <Border Classes="card">
+                                    <Grid ColumnDefinitions="220,*">
+                                        <Border CornerRadius="8" ClipToBounds="True" Background="#11ffffff" Height="103">
+                                            <Image Source="{Binding HeaderImage, Converter={StaticResource UrlImage}}"
+                                                   Stretch="UniformToFill" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="4">
+                                            <TextBlock FontSize="18" FontWeight="Bold" Text="{Binding Name}"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Classes="tiny" Text="{Binding AppId}" />
+                                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                       Text="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).GenresText}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+
+                    <!-- DLC. Content-driven so the card's bindings only exist while DlcInfo does;
+                         a plain Border bound to DlcInfo.* logged a null-path warning on every selection. -->
+                    <ContentControl Content="{Binding DlcInfo}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                                <Border Classes="card" Padding="12">
+                                    <StackPanel Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel>
+                                                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                                                <TextBlock Classes="tiny" Text="{Binding Type}" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="{x:Static res:Strings.Add_Available}"
+                                                    Command="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).GenerateDlcCommand}"
+                                                    IsEnabled="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).CanGenerateDlc}" />
+                                        </Grid>
+                                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Add_DlcHint}" />
+                                        <ItemsControl ItemsSource="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).DlcDepots}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                                                        <TextBlock Classes="tiny" Text="{Binding DepotId}" />
+                                                        <TextBlock Grid.Column="1" Classes="tiny" Text="{Binding Meta}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+
+                    <!-- Sources -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_Depots}" />
+                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Error}"
+                                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                            <ItemsControl ItemsSource="{Binding Sources}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Classes="tile" Margin="0,0,0,6" Padding="10,8">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <TextBlock Text="{Binding DisplayName}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" Margin="8,0" CornerRadius="5"
+                                                        Background="#1b2430" Padding="6,1"
+                                                        IsVisible="{Binding ShowStatus}">
+                                                    <TextBlock FontSize="10.5" Text="{Binding StatusLabel}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                                    <Button Content="{x:Static res:Strings.Add_Download}"
+                                                            Command="{Binding DownloadCommand}"
+                                                            IsEnabled="{Binding CanDownload}" />
+                                                    <Button Content="Discord"
+                                                            Command="{Binding OpenDiscordCommand}"
+                                                            IsVisible="{Binding NeedsKey}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Install status -->
+                    <Border Classes="card" IsVisible="{Binding HasInstallResult}" Padding="12">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding InstallStatus}" TextWrapping="Wrap" />
+                            <Button HorizontalAlignment="Left" Content="{x:Static res:Strings.Add_Reveal}"
+                                    Command="{Binding RevealInstalledCommand}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Overwrite confirmation -->
+        <Border Background="#cc02040a" IsVisible="{Binding IsConfirmingOverwrite}">
+            <Border Classes="card" MaxWidth="560" MaxHeight="520"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="10">
+                    <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ConfirmTitle}" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="{x:Static res:Strings.Confirm_ReviewChanges}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ConfirmNoChanges}"
+                               IsVisible="{Binding ConfirmNoChanges, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                    <ScrollViewer MaxHeight="300">
+                        <StackPanel Spacing="8">
+                            <StackPanel Spacing="4" IsVisible="{Binding HasDiffAdded}">
+                                <TextBlock Classes="tiny" Text="{x:Static res:Strings.Confirm_Adding}" />
+                                <ItemsControl ItemsSource="{Binding DiffAdded}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock FontSize="12" Text="{Binding Title}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Classes="tiny" Text="{Binding Meta}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <StackPanel Spacing="4" IsVisible="{Binding HasDiffRemoved}">
+                                <TextBlock Classes="tiny" Text="{x:Static res:Strings.Confirm_Removing}" />
+                                <ItemsControl ItemsSource="{Binding DiffRemoved}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock FontSize="12" Text="{Binding Title}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Classes="tiny" Text="{Binding Meta}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Content="{x:Static res:Strings.Confirm_Skip}"
+                                Command="{Binding CancelOverwriteCommand}" />
+                        <Button Classes="accent" Content="{x:Static res:Strings.Confirm_ReviewChanges}"
+                                Command="{Binding ConfirmOverwriteCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,88 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:res="clr-namespace:LuaToolsGui.Resources"
+        xmlns:views="clr-namespace:LuaToolsGui.Views"
+        xmlns:conv="clr-namespace:Avalonia.Data.Converters;assembly=Avalonia.Base"
+        x:Class="LuaToolsGui.MainWindow"
+        Title="LuaTools"
+        Width="1080"
+        Height="720"
+        MinWidth="760"
+        MinHeight="560"
+        Background="#0e1116"
+        WindowStartupLocation="CenterScreen">
+    <Grid RowDefinitions="Auto,*">
+        <Border Grid.Row="0"
+                Padding="18,10"
+                Background="#11141b"
+                BorderBrush="#1f2530"
+                BorderThickness="0,0,0,1">
+            <TextBlock FontSize="14" FontWeight="SemiBold" Text="LuaTools" />
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="192,*">
+            <Border Background="#12151c" BorderBrush="#1f2530" BorderThickness="0,0,1,0" Padding="8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="6,12,6,4" Spacing="8">
+                        <StackPanel Spacing="6" IsVisible="{Binding IsGuest}">
+                            <Button Classes="accent"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{Binding SignInCommand}"
+                                    Content="{x:Static res:Strings.Nav_SignInDiscord}"
+                                    IsVisible="{Binding !IsSigningIn}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsSigningIn}">
+                                <ProgressBar Width="40" Height="4" IsIndeterminate="True" VerticalAlignment="Center" />
+                                <TextBlock Classes="tiny" VerticalAlignment="Center"
+                                           Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
+                            </StackPanel>
+                            <TextBlock Classes="tiny" Foreground="#f87171" TextWrapping="Wrap"
+                                       Text="{Binding SignInError}"
+                                       IsVisible="{Binding SignInError, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                        <TextBlock Classes="tiny" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding FooterStatus}" ToolTip.Tip="{Binding FooterStatus}" />
+                    </StackPanel>
+
+                    <ScrollViewer>
+                        <StackPanel x:Name="NavList" Spacing="2" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <ContentControl Grid.Column="1" x:Name="PageHost" />
+
+            <!-- First-run welcome overlay (last child = top Z-order) -->
+            <!-- DataContext is the OnboardingViewModel here, so the flag binds directly. Binding
+                 "Onboarding.IsOpen" from this element looked the property up on the onboarding VM and
+                 silently failed, leaving the overlay permanently on top. -->
+            <views:OnboardingView Grid.ColumnSpan="2"
+                                  DataContext="{Binding Onboarding}"
+                                  IsVisible="{Binding IsOpen}" />
+
+            <ItemsControl x:Name="ToastHost"
+                          Grid.Column="1"
+                          Margin="0,0,20,16"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Bottom">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Classes="toast" Classes.error="{Binding Error}" Margin="0,6,0,0">
+                            <StackPanel Spacing="4">
+                                <TextBlock FontWeight="SemiBold" Text="{Binding Title}" />
+                                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Message}" />
+                                <Button Classes="accent" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                        Content="{Binding ActionLabel}"
+                                        Command="{Binding ActionCommand}"
+                                        IsVisible="{Binding HasAction}" />
+                                <Button HorizontalAlignment="Right" Padding="6,2" FontSize="11"
+                                        Content="Dismiss"
+                                        Click="ToastClose_Click"
+                                        Tag="{Binding}" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+    </Grid>
+</Window>

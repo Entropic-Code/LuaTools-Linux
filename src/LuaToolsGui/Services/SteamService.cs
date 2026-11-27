@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using Microsoft.Win32;
 
 namespace LuaToolsGui.Services;
 
@@ -10,16 +9,8 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public class SteamService(SettingsService settings)
 {
-    // Known 64-bit Steam registry locations, in priority order.
-    private static readonly (RegistryHive Hive, RegistryView View, string SubKey, string Value)[] RegistryLocations =
-    [
-        (RegistryHive.CurrentUser, RegistryView.Registry64, @"SOFTWARE\Valve\Steam", "SteamPath"),
-        (RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
-        (RegistryHive.LocalMachine, RegistryView.Registry64, @"SOFTWARE\Valve\Steam", "InstallPath"),
-    ];
-
-    /// <summary>Steam path detected from the registry (confirmed via steam.exe), or null.</summary>
-    public string? AutoDetectedPath => DetectFromRegistry();
+    /// <summary>Steam path detected on this OS (confirmed via the client launcher), or null.</summary>
+    public string? AutoDetectedPath => Platform.DetectSteamPath();
 
     /// <summary>The effective path: user override if set, otherwise the auto-detected one.</summary>
     public string? EffectivePath
@@ -48,27 +39,15 @@ public class SteamService(SettingsService settings)
     /// Lowercased on the way out — the depot values are lowercase, and relying on every future call site
     /// to remember OrdinalIgnoreCase is the kind of thing that breaks once and is never noticed.
     /// </remarks>
-    public static string? SteamLanguage
-    {
-        get
-        {
-            try
-            {
-                using var key = RegistryKey
-                    .OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64)
-                    .OpenSubKey(@"SOFTWARE\Valve\Steam");
-                return key?.GetValue("Language") is string s && s.Length > 0
-                    ? s.Trim().ToLowerInvariant()
-                    : null;
-            }
-            catch { return null; } // no Steam, or the value is missing/unreadable
-        }
-    }
+    public static string? SteamLanguage =>
+        Platform.DetectSteamLanguage() is { Length: > 0 } s ? s.Trim().ToLowerInvariant() : null;
 
-    /// <summary>True when the effective path exists and contains steam.exe.</summary>
+    /// <summary>True when the effective path exists and contains the Steam client launcher.</summary>
     public bool IsValid => EffectivePath is not null && File.Exists(SteamExePathFor(EffectivePath));
 
-    public static string SteamExePathFor(string steamPath) => Path.Combine(steamPath, "steam.exe");
+    /// <summary>The client launcher: steam.exe on Windows, steam.sh in a Linux Steam root.</summary>
+    public static string SteamExePathFor(string steamPath) =>
+        Path.Combine(steamPath, Platform.IsWindows ? "steam.exe" : "steam.sh");
 
     /// <summary>Full path to config\stplug-in, or null if Steam isn't located.</summary>
     public string? StPlugInDir =>
@@ -102,39 +81,23 @@ public class SteamService(SettingsService settings)
     public string? LegacyDepotCacheDir =>
         EffectivePath is { } p ? Path.Combine(p, "config", "depotcache") : null;
 
-    /// <summary>Open a store/steam URL or file path with the shell (browser, Steam client, Explorer).</summary>
-    public static void OpenUrl(string url) =>
-        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    /// <summary>Open a store/steam URL or file path with the shell (browser, Steam client, file manager).</summary>
+    public static void OpenUrl(string url) => Platform.OpenPath(url);
 
-    /// <summary>Open Explorer with the given file selected.</summary>
-    public static void RevealInExplorer(string filePath) =>
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{filePath}\"") { UseShellExecute = true });
+    /// <summary>Open the file manager with the given file selected.</summary>
+    public static void RevealInExplorer(string filePath) => Platform.OpenPath(filePath);
 
     /// <summary>
-    /// Show a path in Explorer, picking the right gesture for what it is: a file gets selected inside
-    /// its folder, a folder is opened. Returns false when the path is missing or Explorer refuses.
+    /// Show a path in the file manager, picking the right gesture for what it is: a file gets selected
+    /// inside its folder, a folder is opened. Returns false when the path is missing or the shell refuses.
     /// </summary>
     /// <remarks>
-    /// <see cref="RevealInExplorer"/> always passes <c>/select</c>, which for a directory highlights it
-    /// in its PARENT rather than opening it — wrong for the depot output folder and a game's install
-    /// directory, which are the two most common targets. Callers hand over whichever they have and let
-    /// this sort it out, so no call site has to probe the filesystem itself.
+    /// A directory handed to a "select this file" gesture highlights it in its PARENT rather than opening
+    /// it — wrong for the depot output folder and a game's install directory, which are the two most
+    /// common targets. Callers hand over whichever they have and let the platform sort it out, so no call
+    /// site has to probe the filesystem itself.
     /// </remarks>
-    public static bool ShowInExplorer(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return false;
-        try
-        {
-            if (File.Exists(path)) { RevealInExplorer(path); return true; }
-            if (Directory.Exists(path))
-            {
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-                return true;
-            }
-            return false; // deleted since the row was created
-        }
-        catch { return false; } // no shell association, or Explorer is wedged
-    }
+    public static bool ShowInExplorer(string? path) => Platform.OpenPath(path);
 
     /// <summary>Put text on the clipboard. Returns false instead of throwing when it can't.</summary>
     /// <remarks>
@@ -142,12 +105,8 @@ public class SteamService(SettingsService settings)
     /// clipboard open — common with remote-desktop and clipboard-manager tools, and entirely outside our
     /// control. Copying an app id is never worth an unhandled exception, so failure is reported, not thrown.
     /// </remarks>
-    public static bool CopyToClipboard(string? text)
-    {
-        if (string.IsNullOrEmpty(text)) return false;
-        try { System.Windows.Clipboard.SetText(text); return true; }
-        catch { return false; }
-    }
+    public static bool CopyToClipboard(string? text) =>
+        !string.IsNullOrEmpty(text) && Platform.CopyText(text);
 
     /// <summary>Kill any running steam.exe (and its tree) and wait for it to exit. Safe to call when
     /// Steam isn't running. Use before changing Steam's files so they aren't locked.</summary>
@@ -195,31 +154,6 @@ public class SteamService(SettingsService settings)
         return StartSteam();
     }
 
-    private static string? DetectFromRegistry()
-    {
-        foreach (var (hive, view, subKey, value) in RegistryLocations)
-        {
-            try
-            {
-                using var baseKey = RegistryKey.OpenBaseKey(hive, view);
-                using var key = baseKey.OpenSubKey(subKey);
-                if (key?.GetValue(value) is not string raw || string.IsNullOrWhiteSpace(raw)) continue;
-
-                string path = Normalize(raw);
-                if (File.Exists(SteamExePathFor(path))) return path;
-            }
-            catch
-            {
-                // Inaccessible key: try the next one
-            }
-        }
-        return null;
-    }
-
-    /// <summary>Registry values vary (forward vs back slashes, casing). Canonicalize to a Windows path.</summary>
-    private static string Normalize(string path)
-    {
-        try { return Path.GetFullPath(path.Trim().Replace('/', '\\')); }
-        catch { return path.Trim().Replace('/', '\\'); }
-    }
+    /// <summary>Override paths may carry quotes, ~ or mixed separators. Canonicalize for this OS.</summary>
+    private static string Normalize(string path) => Platform.NormalizePath(path);
 }

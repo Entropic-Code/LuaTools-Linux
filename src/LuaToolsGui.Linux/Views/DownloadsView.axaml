@@ -1,0 +1,147 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:LuaToolsGui.Resources"
+             xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+             x:Name="Root"
+             x:Class="LuaToolsGui.Views.DownloadsView"
+             x:DataType="vm:DownloadsViewModel">
+    <Grid RowDefinitions="Auto,*" Margin="8,16,16,16">
+
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <TextBlock Classes="page-title" Text="{x:Static res:Strings.Downloads_Title}" />
+            <Button Grid.Column="1" Content="{x:Static res:Strings.Downloads_SteamAutoCrack}"
+                    Command="{Binding LaunchSteamAutoCrackCommand}" VerticalAlignment="Center" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" Margin="0,14,0,0">
+            <StackPanel Spacing="10">
+
+                <TextBlock Classes="section-title" Text="{x:Static res:Strings.Downloads_Section_Active}" />
+                <TextBlock Classes="muted" Text="{x:Static res:Strings.Downloads_Empty}"
+                           IsVisible="{Binding IsEmpty}" />
+
+                <ItemsControl ItemsSource="{Binding Queue.Items}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Classes="card" Margin="0,0,0,8">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <Image Width="46" Height="22" Stretch="UniformToFill"
+                                               Source="{Binding CoverPath}" />
+                                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                            <TextBlock FontWeight="SemiBold" Text="{Binding Title}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="tiny" Text="{Binding SubTitle}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                                            <TextBlock Classes="muted" Text="{Binding StatusLabel}"
+                                                       HorizontalAlignment="Right" />
+                                            <TextBlock Classes="tiny" Text="{Binding SizeLabel}"
+                                                       HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <ProgressBar Height="5" Minimum="0" Maximum="100"
+                                                 Value="{Binding Percent}"
+                                                 IsIndeterminate="{Binding IsIndeterminate}"
+                                                 IsVisible="{Binding ShowProgress}" />
+                                    <TextBlock Classes="tiny" Text="{Binding Detail}"
+                                               IsVisible="{Binding HasDetail}" TextWrapping="Wrap" />
+
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button Content="{x:Static res:Strings.Downloads_Action_Review}"
+                                                IsVisible="{Binding NeedsAction}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).ReviewCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{x:Static res:Strings.Downloads_Action_Pause}"
+                                                IsVisible="{Binding CanPause}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).PauseCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{x:Static res:Strings.Downloads_Action_Resume}"
+                                                IsVisible="{Binding CanResume}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).ResumeCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{x:Static res:Strings.Downloads_Action_Retry}"
+                                                IsVisible="{Binding CanRetry}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).RetryCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{x:Static res:Strings.Downloads_Action_Cancel}"
+                                                IsVisible="{Binding CanCancel}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).CancelCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{x:Static res:Strings.Downloads_Action_Remove}"
+                                                IsVisible="{Binding CanRemove}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).RemoveCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="↑" Width="32"
+                                                IsVisible="{Binding CanReorder}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).MoveUpCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="↓" Width="32"
+                                                IsVisible="{Binding CanReorder}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).MoveDownCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{x:Static res:Strings.Common_ShowInFolder}"
+                                                IsVisible="{Binding CanShowInFolder}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).ShowInFolderCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{x:Static res:Strings.Common_CopyAppId}"
+                                                IsVisible="{Binding CanCopyAppId}"
+                                                Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).CopyAppIdCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0" IsVisible="{Binding HasHistory}">
+                    <TextBlock Classes="section-title" Text="{x:Static res:Strings.Downloads_Section_History}" />
+                    <Button Grid.Column="1" Content="{x:Static res:Strings.Downloads_Action_ClearHistory}"
+                            Command="{Binding ClearHistoryCommand}" />
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding Queue.History}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Classes="tile" Margin="0,0,0,6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="tiny" Text="{Binding SubTitle}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="tiny" Text="{Binding Message}"
+                                                   IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="4">
+                                        <TextBlock Classes="muted" Text="{Binding StatusLabel}"
+                                                   HorizontalAlignment="Right" />
+                                        <TextBlock Classes="tiny" Text="{Binding WhenLabel}"
+                                                   HorizontalAlignment="Right" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                            <Button Content="{x:Static res:Strings.Common_ShowInFolder}"
+                                                    FontSize="11" Padding="6,2"
+                                                    IsVisible="{Binding CanShowInFolder}"
+                                                    Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).ShowHistoryInFolderCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="{x:Static res:Strings.Common_CopyAppId}"
+                                                    FontSize="11" Padding="6,2"
+                                                    IsVisible="{Binding CanCopyAppId}"
+                                                    Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).CopyHistoryAppIdCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="×" FontSize="11" Padding="6,2"
+                                                    Command="{Binding $parent[UserControl].((vm:DownloadsViewModel)DataContext).RemoveHistoryEntryCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

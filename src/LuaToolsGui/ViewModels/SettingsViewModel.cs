@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
 using LuaToolsGui.Models;
-using Microsoft.Win32;
 
 namespace LuaToolsGui.ViewModels;
 
@@ -77,27 +76,16 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnDonateKeysChanged(bool value) => _settings.DonateKeys = value;
 
     // ── Startup behavior ────────────────────────────────────────────
-    private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValueName = "LuaTools";
 
-    /// <summary>Launch the app on Windows sign-in (writes HKCU …\Run). Persisted via SettingsService.</summary>
+    /// <summary>Launch the app at sign-in (HKCU …\Run on Windows, an XDG autostart entry on Linux).
+    /// Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _startWithWindows;
 
     partial void OnStartWithWindowsChanged(bool value)
     {
         _settings.StartWithWindows = value;
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
-            if (key is null) return;
-            if (value)
-                // --minimized: start silently in the tray on sign-in so it just serves the
-                // local backend (127.0.0.1:6767) for the Steam plugin without stealing focus.
-                key.SetValue(RunValueName, $"\"{Environment.ProcessPath}\" --minimized");
-            else
-                key.DeleteValue(RunValueName, throwOnMissingValue: false);
-        }
-        catch { /* registry write blocked. Setting is still saved, just not applied this run */ }
+        // Best-effort: a blocked autostart write still leaves the saved setting intact.
+        Platform.SetAutostart(value);
     }
 
     /// <summary>Minimize to the system tray instead of the taskbar. Persisted via SettingsService.</summary>
@@ -341,18 +329,14 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OverrideSteamFolder()
+    private async Task OverrideSteamFolder()
     {
-        var dialog = new OpenFolderDialog
-        {
-            Title = Resources.Strings.Settings_ChooseSteamFolder,
-            InitialDirectory = _steam.EffectivePath ?? "",
-        };
-        if (dialog.ShowDialog() == true)
-        {
-            _settings.SteamPathOverride = dialog.FolderName;
-            RefreshSteam();
-        }
+        if (await Platform.PickFolderAsync(
+                Resources.Strings.Settings_ChooseSteamFolder, _steam.EffectivePath) is not { } folder)
+            return;
+
+        _settings.SteamPathOverride = folder;
+        RefreshSteam();
     }
 
     [RelayCommand]

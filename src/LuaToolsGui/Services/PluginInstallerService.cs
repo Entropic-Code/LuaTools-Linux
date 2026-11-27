@@ -248,11 +248,17 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     /// <summary>Fast, network-free check: the plugin frontend + a loader slot are both present. Used by the
     /// first-run onboarding gate (no GitHub round-trip, unlike <see cref="GetStatusAsync"/>).</summary>
     public bool IsInstalledLocally() =>
-        File.Exists(LuatoolsJsPath)
+        Platform.IsWindows // the loader is a winmm.dll hijack: there is nothing to install on Linux
+        && File.Exists(LuatoolsJsPath)
         && (Slots.Any(s => SlotPath(s) is { } p && File.Exists(p)) || LegacyDllPaths.Any(File.Exists));
 
     public async Task<PluginStatus> GetStatusAsync(bool force = false, CancellationToken ct = default)
     {
+        // Linux has no compatible loader: report a clean "not installed" state instead of probing
+        // Windows-only slots and hammering GitHub for a release that can't be used here.
+        if (!Platform.IsWindows)
+            return new PluginStatus(false, false, false, null, null, false, false, false, false);
+
         bool frontend = File.Exists(LuatoolsJsPath);
         // "installed" if AT LEAST ONE slot's proxy is present. A partial/mid-migration state still counts
         // as installed and eligible for auto-update, rather than showing "not installed". An OLD loader
@@ -298,6 +304,10 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     // ── Install / update ──
     public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default)
     {
+        if (!Platform.IsWindows)
+            return (false, "The store-page plugin is a Windows-only winmm.dll loader injected into Steam's CEF. " +
+                           "On Linux the app itself manages luas and manifests; there is no plugin to install.");
+
         if (SteamDir is not { } steamDir) return (false, Resources.Strings.Plugin_Err_SteamNotFound);
 
         var latest = await FetchLatestAsync(force: true, ct);
@@ -425,6 +435,8 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     /// Fire-and-forget safe: swallows offline/errors. Called from the app's Steam-open update flow.</summary>
     public async Task<bool> AutoUpdateAsync(CancellationToken ct = default)
     {
+        if (!Platform.IsWindows) return false;
+
         try
         {
             var st = await GetStatusAsync(force: true, ct);
@@ -437,6 +449,14 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
 
     // ── Uninstall ──
     public Task<(bool ok, string? error)> UninstallAsync(CancellationToken ct = default)
+    {
+        if (!Platform.IsWindows)
+            return Task.FromResult<(bool, string?)>((false, "The store-page plugin is Windows-only; there is none installed here."));
+
+        return UninstallCoreAsync(ct);
+    }
+
+    private Task<(bool ok, string? error)> UninstallCoreAsync(CancellationToken ct = default)
     {
         return Task.Run(async () =>
         {
