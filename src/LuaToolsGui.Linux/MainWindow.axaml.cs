@@ -286,7 +286,7 @@ public partial class MainWindow : Window
             {
                 ToolTipText = "LuaTools",
                 Menu = menu,
-                IsVisible = false,
+                IsVisible = true,
             };
             try { _tray.Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://LuaTools/Assets/icon.ico"))); }
             catch { /* icon decode unsupported: some trays still show a placeholder */ }

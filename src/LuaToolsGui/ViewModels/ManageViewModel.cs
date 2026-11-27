@@ -267,6 +267,14 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     /// <summary>Called by the view as a tile scrolls into view. Resolves its cover (cached after).</summary>
     public void ResolveTile(LuaTileViewModel tile) => _ = tile.EnsureResolvedAsync(_appInfo, _covers);
 
+    /// <summary>Warm the covers of the tiles actually on screen. The Linux view has no scroll-into-view
+    /// hook, so without this every banner stayed blank until its tile was clicked (the detail flyout
+    /// resolves the cover itself, which is why clicking "fixed" it).</summary>
+    protected override void OnPageSliced(IReadOnlyList<LuaTileViewModel> slice)
+    {
+        foreach (var tile in slice) _ = tile.EnsureResolvedAsync(_appInfo, _covers);
+    }
+
     /// <summary>
     /// Open a game's detail flyout by appid (Home "recently added" / Add page "Reveal"). Re-scans if
     /// the tile isn't found. The library may be stale (e.g. the game was removed then re-added, or

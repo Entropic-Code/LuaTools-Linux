@@ -144,10 +144,11 @@ public class SettingsService
         set { _settings.StartWithWindows = value; Save(); }
     }
 
-    /// <summary>When true, minimizing hides the window to the system tray (default OFF).</summary>
+    /// <summary>When true, closing the window hides it to the system tray instead of exiting (default ON;
+    /// the tray menu's Exit is the way out).</summary>
     public bool MinimizeToTray
     {
-        get => _settings.MinimizeToTray ?? false; // default OFF
+        get => _settings.MinimizeToTray ?? true; // default ON
         set { _settings.MinimizeToTray = value; Save(); }
     }
 
