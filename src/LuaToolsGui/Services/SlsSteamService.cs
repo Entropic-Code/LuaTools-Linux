@@ -30,6 +30,54 @@ public sealed partial class SlsSteamService
 
     public bool IsAvailable => ConfigPath is not null;
 
+    /// <summary>
+    /// True when the loaded shim is <c>slsteam-moon</c> rather than vanilla SLSsteam. Moon reads
+    /// <c>config/stplug-in/*.lua</c> itself and adds the missing half of the stack (depots/PICS appinfo,
+    /// package-0 surfacing, manifest pins, depot keys), so Steam can size and download an unowned app on its
+    /// own. Vanilla SLSsteam only injects ownership, which is why Steam plans a 0 byte install and later trims
+    /// the install down to whatever single depot it happens to know.
+    /// </summary>
+    public static bool MoonLoaderInstalled
+    {
+        get
+        {
+            try
+            {
+                var candidates = new List<string>();
+                string? audit = Environment.GetEnvironmentVariable("LD_AUDIT");
+                if (!string.IsNullOrWhiteSpace(audit)) candidates.AddRange(audit.Split(':'));
+
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                foreach (string dir in new[]
+                         {
+                             Path.Combine(home, ".local", "share", "SLSsteam"),
+                             Path.Combine(home, ".local", "share", "slsteam-moon"),
+                             "/usr/lib/slsteam", "/usr/local/lib/slsteam",
+                         })
+                {
+                    if (Directory.Exists(dir)) candidates.AddRange(Directory.EnumerateFiles(dir, "*.so*"));
+                }
+
+                foreach (string path in candidates)
+                {
+                    string name = Path.GetFileName(path);
+                    if (name.Contains("moon", StringComparison.OrdinalIgnoreCase)) return true;
+                    try
+                    {
+                        using var fs = File.OpenRead(path);
+                        var buffer = new byte[Math.Min(4 * 1024 * 1024, (int)Math.Min(int.MaxValue, fs.Length))];
+                        int read = fs.Read(buffer, 0, buffer.Length);
+                        if (System.Text.Encoding.ASCII.GetString(buffer, 0, read)
+                            .Contains("slsteam-moon", StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                    catch { /* unreadable binary: just not evidence of moon */ }
+                }
+            }
+            catch { /* detection is a nicety, never a startup risk */ }
+            return false;
+        }
+    }
+
     /// <summary>Pristine copy of the user's config, taken before LuaTools' first write. Reversible by hand:
     /// copy it back over <c>config.yaml</c>. Only created once, so later edits can't overwrite the original
     /// state with an already-modified file.</summary>

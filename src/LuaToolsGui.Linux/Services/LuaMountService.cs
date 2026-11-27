@@ -49,6 +49,10 @@ public sealed class LuaMountService(
 
     private async Task SyncAsync(CancellationToken ct)
     {
+        // With slsteam-moon the loader reads the luas itself and provides depots/appinfo/keys, so Steam sizes
+        // and downloads the game normally. Downloading it here as well would just race the client.
+        if (SlsSteamService.MoonLoaderInstalled) return;
+
         if (!sls.IsAvailable || steam.EffectivePath is not { } root) return;
         string dir = Path.Combine(root, "config", "stplug-in");
         if (!Directory.Exists(dir)) return;
