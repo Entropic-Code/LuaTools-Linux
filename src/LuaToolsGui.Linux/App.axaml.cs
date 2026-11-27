@@ -105,6 +105,8 @@ public partial class App : Application
                 services.AddSingleton<SlsSteamService>();
                 // Depot keys in Steam's own config.vdf, so Steam's downloads/repairs can decrypt.
                 services.AddSingleton<SteamConfigVdfService>();
+                // Licences every lua on disk, not just the ones added through the store-page route.
+                services.AddHostedService<LuaLicenseService>();
                 services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();
