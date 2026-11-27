@@ -5,7 +5,7 @@
              x:Name="Root"
              x:Class="LuaToolsGui.Views.DownloadsView"
              x:DataType="vm:DownloadsViewModel">
-    <Grid RowDefinitions="Auto,*" Margin="8,16,16,16">
+    <Grid RowDefinitions="Auto,*" Margin="24,30,24,16">
 
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
             <TextBlock Classes="page-title" Text="{x:Static res:Strings.Downloads_Title}" />
@@ -27,7 +27,7 @@
                                 <StackPanel Spacing="6">
                                     <Grid ColumnDefinitions="Auto,*,Auto">
                                         <Image Width="46" Height="22" Stretch="UniformToFill"
-                                               Source="{Binding CoverPath}" />
+                                               Source="{Binding CoverPath, Converter={StaticResource CoverImage}}" />
                                         <StackPanel Grid.Column="1" Margin="10,0,0,0">
                                             <TextBlock FontWeight="SemiBold" Text="{Binding Title}"
                                                        TextTrimming="CharacterEllipsis" />

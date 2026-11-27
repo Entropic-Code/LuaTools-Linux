@@ -4,7 +4,15 @@
              x:Class="LuaToolsGui.App"
              RequestedThemeVariant="Dark">
     <Application.Resources>
-        <conv:UrlImageConverter x:Key="UrlImage" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://LuaTools/Styles/Icons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <conv:UrlImageConverter x:Key="UrlImage" />
+            <conv:CoverImageConverter x:Key="CoverImage" />
+            <conv:PageDisplayConverter x:Key="PageDisplay" />
+            <conv:PageActiveFillConverter x:Key="PageActiveFill" />
+        </ResourceDictionary>
     </Application.Resources>
     <Application.Styles>
         <FluentTheme />

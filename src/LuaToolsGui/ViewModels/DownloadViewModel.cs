@@ -128,12 +128,19 @@ public partial class DownloadViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDetails))]
+    [NotifyPropertyChangedFor(nameof(HeaderMeta))]
     [NotifyPropertyChangedFor(nameof(ShowFeatured))]
     [NotifyCanExecuteChangedFor(nameof(FetchCommand))]
     private GameDetails? _details;
 
     public bool HasDetails => Details is not null;
     public string GenresText => Details is null ? "" : string.Join(", ", Details.Genres);
+
+    /// <summary>Heading line under the selected game's title on the Add page ("1091500 · RPG").</summary>
+    public string HeaderMeta =>
+        Details is null ? ""
+        : Details.Genres.Count == 0 ? Details.AppId.ToString()
+        : $"{Details.AppId} · {string.Join(", ", Details.Genres)}";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(FetchCommand))]

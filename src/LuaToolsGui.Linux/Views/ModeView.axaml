@@ -5,82 +5,124 @@
              x:Name="Root"
              x:Class="LuaToolsGui.Views.ModeView"
              x:DataType="vm:ModeViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.mode">
+            <Setter Property="BorderBrush" Value="#1AFFFFFF" />
+        </Style>
+        <Style Selector="Border.mode.active">
+            <Setter Property="BorderBrush" Value="#5F528BCE" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid>
         <ScrollViewer>
-            <StackPanel MaxWidth="760" Margin="8,16,16,24" HorizontalAlignment="Left" Spacing="12">
+            <StackPanel MaxWidth="760" Margin="24,30,24,24" Spacing="10">
 
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel>
                         <TextBlock Classes="page-title" Text="{x:Static res:Strings.Mode_Title}" />
                         <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Mode_Subtitle}" />
                     </StackPanel>
-                    <Button Grid.Column="1" VerticalAlignment="Center"
-                            Content="{x:Static res:Strings.Mode_CheckForUpdates}"
-                            Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding NotBusy}" />
+                    <Button Grid.Column="1" VerticalAlignment="Center" Padding="10,4"
+                            Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding NotBusy}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource Refresh}" Width="14" Height="14" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Static res:Strings.Mode_CheckForUpdates}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
 
-                <TextBlock Foreground="#fbbf24" TextWrapping="Wrap"
-                           Text="Managed unlocker installs (OpenSteamTools / BetterSteamTools) ship Windows DLLs. On Linux, choose Custom and manage your own backend; luas and manifests written by this app still apply."
-                           IsVisible="True" />
-
-                <ItemsControl ItemsSource="{Binding Cards}">
+                <ItemsControl ItemsSource="{Binding Cards}" Margin="0,6,0,0">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Classes="card" Margin="0,0,0,10"
-                                    BorderBrush="{Binding BorderBrush}"
-                                    BorderThickness="{Binding BorderThickness}">
+                            <Border Classes="card mode" Classes.active="{Binding IsActive}"
+                                    Margin="0,0,0,10" Padding="16,14">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <StackPanel Spacing="4">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock FontWeight="SemiBold" Text="{Binding Title}" />
-                                            <Border Background="#3a2f14" CornerRadius="5" Padding="6,1"
-                                                    IsVisible="{Binding IsRecommended}">
-                                                <TextBlock FontSize="10.5" Foreground="#fbbf24"
-                                                           Text="{x:Static res:Strings.Mode_Recommended}" />
+                                    <StackPanel Spacing="5">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <Border Width="24" Height="24" CornerRadius="6" Background="#1FA78BFA">
+                                                <PathIcon Data="{StaticResource Wrench}" Width="13" Height="13"
+                                                          Foreground="#a78bfa"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
-                                            <Border Background="#2a1f33" CornerRadius="5" Padding="6,1"
-                                                    IsVisible="{Binding IsActive}">
-                                                <TextBlock FontSize="10.5" Foreground="#c4b5fd"
+                                            <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                       Text="{Binding Title}" />
+
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                                        IsVisible="{Binding IsActive}">
+                                                <PathIcon Data="{StaticResource Checkmark}" Width="12" Height="12"
+                                                          Foreground="#34d399" VerticalAlignment="Center" />
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#34d399"
+                                                           VerticalAlignment="Center"
                                                            Text="{x:Static res:Strings.Mode_Active}" />
-                                            </Border>
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                                        IsVisible="{Binding IsRecommended}">
+                                                <PathIcon Data="{StaticResource Star}" Width="12" Height="12"
+                                                          Foreground="#60A5FA" VerticalAlignment="Center" />
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#60A5FA"
+                                                           VerticalAlignment="Center"
+                                                           Text="{x:Static res:Strings.Mode_Recommended}" />
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <PathIcon Data="{StaticResource Cloud}" Width="12" Height="12"
+                                                          Foreground="#a78bfa" VerticalAlignment="Center" />
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#a78bfa"
+                                                           VerticalAlignment="Center"
+                                                           Text="{x:Static res:Strings.Mode_CloudRedirectSupport}" />
+                                            </StackPanel>
                                         </StackPanel>
-                                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Description}" />
+
+                                        <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="560"
+                                                   HorizontalAlignment="Left"
+                                                   Text="{Binding Description}" />
                                         <TextBlock Classes="tiny" Text="{Binding StatusText}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
-                                        <Button Content="{Binding ButtonText}"
-                                                IsVisible="{Binding ShowActionButton}"
-                                                Click="InstallCard_Click"
-                                                Tag="{Binding}" />
-                                    </StackPanel>
+
+                                    <Button Grid.Column="1" VerticalAlignment="Center" MinWidth="92"
+                                            Content="{Binding ButtonText}"
+                                            IsVisible="{Binding ShowActionButton}"
+                                            Click="InstallCard_Click"
+                                            Tag="{Binding}" />
                                 </Grid>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <ProgressBar Height="5" Minimum="0" Maximum="100" Value="{Binding Progress}"
+                <ProgressBar Height="3" Minimum="0" Maximum="100" Value="{Binding Progress}"
                              IsIndeterminate="{Binding IsProgressIndeterminate}"
                              IsVisible="{Binding IsBusy}" />
 
                 <!-- CloudRedirect add-on -->
-                <Border Classes="card">
-                    <StackPanel Spacing="8">
-                        <TextBlock Classes="section-title" Text="{x:Static res:Strings.Mode_CloudRedirect_AddonDesc}" />
-                        <TextBlock Classes="muted" TextWrapping="Wrap"
-                                   Text="{x:Static res:Strings.Mode_CloudRedirectSupport}" />
-                        <TextBlock Classes="muted" Text="{Binding CloudRedirectStatusText}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="{Binding CloudRedirectToggleText}"
+                <Border Classes="card" Margin="0,6,0,0" Padding="16,14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="5">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <PathIcon Data="{StaticResource Cloud}" Width="16" Height="16"
+                                          Foreground="#60A5FA" VerticalAlignment="Center" />
+                                <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           Text="CloudRedirect" />
+                            </StackPanel>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="560"
+                                       HorizontalAlignment="Left"
+                                       Text="{x:Static res:Strings.Mode_CloudRedirect_AddonDesc}" />
+                            <TextBlock Classes="tiny" Text="{Binding CloudRedirectStatusText}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                            <Button MinWidth="92" Content="{Binding CloudRedirectToggleText}"
                                     Command="{Binding ToggleCloudRedirectCommand}"
                                     IsVisible="{Binding ShowCloudRedirectManage}" />
-                            <Button Content="{x:Static res:Strings.Mode_CloudRedirect_Manage}"
+                            <Button MinWidth="92" Content="{x:Static res:Strings.Mode_CloudRedirect_Manage}"
                                     Command="{Binding ManageCloudRedirectCommand}" />
-                            <Button Content="{x:Static res:Strings.Mode_Btn_Update}"
+                            <Button MinWidth="92" Content="{x:Static res:Strings.Mode_Btn_Update}"
                                     Command="{Binding UpdateCloudRedirectCommand}"
                                     IsVisible="{Binding ShowCloudRedirectUpdate}" />
                         </StackPanel>
-                    </StackPanel>
+                    </Grid>
                 </Border>
             </StackPanel>
         </ScrollViewer>

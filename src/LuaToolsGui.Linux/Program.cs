@@ -13,8 +13,19 @@ public static class Program
     {
         UiCulture.Apply();
 
-        // Register the luatools:// handler (a .desktop entry on Linux) so browser links can open the app.
-        Services.ProtocolService.Register();
+        // A menu launch has no terminal: every launch and every fatal error leaves a breadcrumb in
+        // ~/.config/LuaToolsGui/startup.log so a silent failure can be diagnosed afterwards.
+        Services.StartupLog.Write($"launch: {string.Join(' ', args)}");
+        AppDomain.CurrentDomain.UnhandledException +=
+            (_, e) => Services.StartupLog.Write($"fatal: {e.ExceptionObject}");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Services.StartupLog.Write($"task fault: {e.Exception}");
+            e.SetObserved();
+        };
+
+        // The luatools:// handler (a .desktop entry on Linux) is registered after the window is up:
+        // xdg-mime/update-desktop-database spawn helpers that must not delay the first frame.
 
         string? protocolUrl = null;
         bool startMinimized = false;
@@ -26,9 +37,9 @@ public static class Program
 
         // One instance only: two copies share ~/.config/LuaToolsGui (auth.dat, caches) and would lock
         // each other's files. A relaunch forwards its URL to the live instance and exits.
-        using var single = new Mutex(initiallyOwned: true, "LuaToolsGui.Linux.SingleInstance", out bool isFirst);
-        if (!isFirst)
+        if (!SingleInstance.TryClaim())
         {
+            Services.StartupLog.Write("second instance: forwarding to the live one");
             if (protocolUrl is not null) Services.ProtocolService.WritePending(protocolUrl);
             SingleInstance.Send(startMinimized ? "minimized" : "show");
             return 0;
@@ -45,6 +56,11 @@ public static class Program
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnExplicitShutdown);
 
         SingleInstance.Stop();
+
+        // The UI loop is over and the host is disposed: exit rather than risk a lingering foreground
+        // thread keeping an invisible process (and the single-instance socket) alive.
+        Services.StartupLog.Write("exit");
+        Environment.Exit(0);
         return 0;
     }
 

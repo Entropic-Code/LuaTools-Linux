@@ -44,3 +44,46 @@ public sealed class UrlImageConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+/// <summary>
+/// Turns a cover reference into a bitmap. View models hand out either a cached local file path or an
+/// http(s) URL; Avalonia cannot convert either string to <c>IImage</c> itself, so both cases are handled
+/// here (decoded once per distinct source and cached, failures included).
+/// </summary>
+public sealed class CoverImageConverter : IValueConverter
+{
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly ConcurrentDictionary<string, Bitmap?> Cache = new(StringComparer.Ordinal);
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        // Manage/Home/Builds tiles carry an already-decoded bitmap (LuaTileViewModel.Cover is object),
+        // while Fixes carries a path. Pass bitmaps straight through instead of dropping them.
+        if (value is Avalonia.Media.IImage image) return image;
+        if (value is not string source || source.Length == 0) return null;
+        if (Cache.TryGetValue(source, out var cached)) return cached;
+
+        Bitmap? bitmap = null;
+        try
+        {
+            if (source.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            {
+                byte[] bytes = Http.GetByteArrayAsync(source).GetAwaiter().GetResult();
+                using var ms = new MemoryStream(bytes);
+                bitmap = new Bitmap(ms);
+            }
+            else if (File.Exists(source))
+            {
+                bitmap = new Bitmap(source);
+            }
+        }
+        catch { /* offline / missing / not an image: the tile just shows no picture */ }
+
+        Cache[source] = bitmap;
+        return bitmap;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+

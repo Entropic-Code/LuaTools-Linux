@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:res="clr-namespace:LuaToolsGui.Resources"
+        x:Class="LuaToolsGui.Views.SplashWindow"
+        Title="LuaTools"
+        Width="420"
+        Height="240"
+        CanResize="False"
+        ShowInTaskbar="False"
+        SystemDecorations="None"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBackgroundBrush}">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
+        <Image Width="84" Height="84" Source="avares://LuaTools/Assets/logo.png" />
+        <TextBlock Text="LuaTools" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" />
+        <StackPanel Width="190" Spacing="8">
+            <ProgressBar IsIndeterminate="True" Height="3"
+                         Foreground="{DynamicResource AccentButtonBrush}"
+                         Background="#1FFFFFFF" />
+            <TextBlock Classes="tiny" HorizontalAlignment="Center"
+                       Text="{x:Static res:Strings.Common_Loading}" />
+        </StackPanel>
+    </StackPanel>
+</Window>

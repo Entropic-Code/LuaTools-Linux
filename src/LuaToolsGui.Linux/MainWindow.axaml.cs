@@ -1,6 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -24,6 +28,7 @@ public partial class MainWindow : Window
 
     private TrayIcon? _tray;
     private bool _reallyExiting;
+    private bool _shutdownRequested;
     private string _current = "home";
     private bool _exitAfterSilentInstall;
 
@@ -41,8 +46,12 @@ public partial class MainWindow : Window
 
         TrySetIcon();
         BuildNav();
-        InitializeTray();
         Closing += OnWindowClosing;
+
+        // Creating the tray talks to the desktop's status-notifier over D-Bus, which can stall for
+        // seconds (or until a timeout) when the session is still warming up. It is not needed for the
+        // first frame, so it runs once the dispatcher is idle instead of inside the constructor.
+        Dispatcher.UIThread.Post(InitializeTray, DispatcherPriority.Background);
 
         Navigate("home");
     }
@@ -53,33 +62,99 @@ public partial class MainWindow : Window
         catch { /* no icon asset: the desktop's default window icon is fine */ }
     }
 
+    // ── Window chrome ───────────────────────────────────────────────
+    private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+
+        if (e.ClickCount == 2)
+        {
+            WindowState = WindowState == WindowState.Maximized
+                ? WindowState.Normal
+                : WindowState.Maximized;
+            return;
+        }
+
+        BeginMoveDrag(e);
+    }
+
+    // The window is frameless (SystemDecorations=None), so the WM draws no resize border: these thin
+    // overlays along the edges/corners ask the platform to start the usual resize drag.
+    private void ResizeGrip_Pressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (sender is Control { Tag: string edge })
+            BeginResizeDrag(Enum.Parse<WindowEdge>(edge), e);
+    }
+
+    private void Minimize_Click(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void Maximize_Click(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void Close_Click(object? sender, RoutedEventArgs e) => Close();
+
     // ── Navigation ──────────────────────────────────────────────────
     private void BuildNav()
     {
-        void Add(string key, string label)
+        Control Item(string label, string iconKey)
         {
-            var button = new Button { Content = label, Classes = { "nav" } };
+            var icon = new PathIcon
+            {
+                Data = Application.Current?.FindResource(iconKey) as Geometry,
+                Width = 16,
+                Height = 16,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    icon,
+                    new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center },
+                },
+            };
+
+            return row;
+        }
+
+        void Add(string key, string label, string iconKey)
+        {
+            var button = new Button { Content = Item(label, iconKey), Classes = { "nav" } };
             button.Click += (_, _) => Navigate(key);
             _nav[key] = button;
             NavList.Children.Add(button);
         }
 
-        Add("home", Res.Nav_Home);
-        Add("add", Res.Nav_Add);
-        Add("manage", Res.Nav_Manage);
-        Add("builds", Res.Nav_Builds);
-        Add("mode", Res.Nav_Mode);
-        Add("fixes", Res.Nav_Fixes);
-        Add("plugin", "Plugin");
+        void AddFooter(string key, string label, string iconKey)
+        {
+            var button = new Button { Content = Item(label, iconKey), Classes = { "nav" } };
+            button.Click += (_, _) => Navigate(key);
+            _nav[key] = button;
+            FooterNav.Children.Add(button);
+        }
 
-        NavList.Children.Add(new Border { Height = 8 });
+        Add("home", Res.Nav_Home, "Home");
+        Add("add", Res.Nav_Add, "Add");
+        Add("manage", Res.Nav_Manage, "Manage");
+        // The screenshots (and the Windows client) label this page "Tools"; Nav_Builds still reads
+        // "Depots" in the shipped .resx, and the label is unlocalized there too.
+        Add("builds", "Tools", "Tools");
+        Add("mode", Res.Nav_Mode, "Mode");
+        Add("fixes", Res.Nav_Fixes, "Fixes");
+        Add("plugin", "Plugin", "Plugin");
 
-        var restart = new Button { Content = Res.Nav_RestartSteam, Classes = { "nav" } };
+        var restart = new Button { Content = Item(Res.Nav_RestartSteam, "Restart"), Classes = { "nav" } };
         restart.Click += (_, _) => _vm.RestartSteamCommand.Execute(null);
-        NavList.Children.Add(restart);
+        FooterNav.Children.Add(restart);
 
-        Add("downloads", Res.Nav_Downloads);
-        Add("settings", Res.Nav_Settings);
+        AddFooter("downloads", Res.Nav_Downloads, "Downloads");
+        AddFooter("settings", Res.Nav_Settings, "Settings");
     }
 
     public void Navigate(string key)
@@ -235,6 +310,32 @@ public partial class MainWindow : Window
         }
 
         _tray?.Dispose();
+        _tray = null;
+
+        // The lifetime is OnExplicitShutdown, so closing the last window does not end the process on
+        // its own. Without this the app stayed alive with no window (and kept the single-instance
+        // socket), so every later launch forwarded "show" to a window that no longer existed.
+        RequestShutdown();
+    }
+
+    private void RequestShutdown()
+    {
+        if (_shutdownRequested) return;
+        _shutdownRequested = true;
+
+        // Free the single-instance socket immediately: a relaunch right after closing must start a
+        // fresh instance instead of poking this one while it tears down.
+        SingleInstance.Stop();
+        _ = ShutDownAsync();
+    }
+
+    private static async Task ShutDownAsync()
+    {
+        // Runs while the UI loop is still pumping, so the host's UI-marshalled work can complete.
+        await App.ShutDownHostAsync();
+
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            Dispatcher.UIThread.Post(() => desktop.Shutdown(), DispatcherPriority.Background);
     }
 
     private void ExitApp()
@@ -246,10 +347,15 @@ public partial class MainWindow : Window
 
     public void RestoreFromTray()
     {
-        Show();
-        WindowState = WindowState.Normal;
-        if (_tray is not null) _tray.IsVisible = false;
-        Activate();
+        if (_shutdownRequested) return;
+        try
+        {
+            Show();
+            WindowState = WindowState.Normal;
+            if (_tray is not null) _tray.IsVisible = false;
+            Activate();
+        }
+        catch { /* window already closed: the next launch starts a new instance */ }
     }
 
     public void ShowInstallNotification(string message, bool error)

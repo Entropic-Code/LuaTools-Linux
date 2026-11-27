@@ -5,59 +5,116 @@
              x:Name="Root"
              x:Class="LuaToolsGui.Views.BuildsView"
              x:DataType="vm:BuildsViewModel">
-    <Grid ColumnDefinitions="300,*" RowDefinitions="Auto,*">
+    <Grid ColumnDefinitions="300,*" RowDefinitions="Auto,*" Margin="18,30,18,14">
 
-        <StackPanel Grid.RowSpan="2" Grid.Column="0" Margin="8,16,12,16" Spacing="8">
-            <TextBlock Classes="page-title" FontSize="20" Text="{x:Static res:Strings.Builds_Title}" />
-            <TextBlock Classes="tiny" TextWrapping="Wrap" Text="{x:Static res:Strings.Builds_Subtitle}" />
-            <TextBox Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
-                     Text="{Binding SearchText, Mode=TwoWay}" />
-            <Grid ColumnDefinitions="*,Auto">
-                <ComboBox ItemsSource="{Binding PageSizeOptions}" SelectedItem="{Binding SelectedPageSize}" />
-                <Button Grid.Column="1" Margin="6,0,0,0" Content="{x:Static res:Strings.Manage_Refresh}"
-                        Command="{Binding RefreshCommand}" />
-            </Grid>
-
-            <TextBlock Classes="muted" Text="{x:Static res:Strings.Manage_LoadingGames}"
-                       IsVisible="{Binding IsLoading}" />
-            <TextBlock Classes="muted" Text="{Binding EmptyMessage}" IsVisible="{Binding IsEmpty}" />
-
-            <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedGame}"
-                     Background="Transparent" BorderThickness="0">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel>
-                            <TextBlock FontSize="12.5" Text="{Binding Name}"
-                                       TextTrimming="CharacterEllipsis" />
-                            <TextBlock Classes="tiny" Text="{Binding AppId}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6"
-                        IsVisible="{Binding ShowPager}">
-                <Button Content="‹" Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanGoPrev}" />
-                <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding PageLabel}" />
-                <Button Content="›" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoNext}" />
-            </StackPanel>
+        <!-- Header actions -->
+        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                    HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Button Padding="10,4" Command="{Binding StartDepotDownloadCommand}"
+                    IsEnabled="{Binding HasSelection}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource Downloads}" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Static res:Strings.Builds_Action_Download}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button Padding="10,4" Command="{Binding OpenInManageCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource Manage}" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Static res:Strings.Nav_Manage}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button Padding="10,4" Command="{Binding RefreshCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource Refresh}" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Static res:Strings.Manage_Refresh}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
         </StackPanel>
 
-        <TextBlock Grid.Row="1" Grid.Column="1" Classes="muted" VerticalAlignment="Top" Margin="24"
-                   Text="{x:Static res:Strings.Builds_NoSelection}" IsVisible="{Binding !HasSelection}" />
+        <!-- Left: games -->
+        <Grid Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" RowDefinitions="Auto,*" Margin="0,0,12,0">
+            <TextBlock Grid.Row="0" Classes="page-title" Text="Tools" />
 
-        <ScrollViewer Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Margin="0,16,16,16"
+            <Border Grid.Row="1" Classes="card" Margin="0,10,0,0" Padding="0">
+                <Grid RowDefinitions="Auto,*,Auto,Auto">
+                    <Grid Grid.Row="0" Margin="10,10,10,4">
+                        <TextBox Classes="search" MinHeight="32"
+                                 Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
+                                 Text="{Binding SearchText, Mode=TwoWay}" />
+                        <PathIcon Classes="search" Data="{StaticResource Search}" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" Margin="4,0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Classes="muted" Margin="8" Text="{x:Static res:Strings.Manage_LoadingGames}"
+                                       IsVisible="{Binding IsLoading}" />
+                            <TextBlock Classes="muted" Margin="8" Text="{Binding EmptyMessage}"
+                                       IsVisible="{Binding IsEmpty}" />
+
+                            <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedGame}"
+                                     Background="Transparent" BorderThickness="0" Padding="0">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+                                            <Border Width="32" Height="18" CornerRadius="3" ClipToBounds="True"
+                                                    Background="#11FFFFFF">
+                                                <Image Source="{Binding Cover, Converter={StaticResource CoverImage}}" Stretch="UniformToFill" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                                <TextBlock FontSize="12.5" Text="{Binding Name}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Classes="tiny" Text="{Binding AppId}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center"
+                                Spacing="6" Margin="0,8,0,4" IsVisible="{Binding ShowPager}">
+                        <Button Classes="icon" Width="28" Height="26" MinHeight="26" Padding="0"
+                                Command="{Binding PrevPageCommand}" IsEnabled="{Binding CanGoPrev}">
+                            <PathIcon Data="{StaticResource ChevronLeft}" Width="12" Height="12" />
+                        </Button>
+                        <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding PageLabel}" />
+                        <Button Classes="icon" Width="28" Height="26" MinHeight="26" Padding="0"
+                                Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoNext}">
+                            <PathIcon Data="{StaticResource ChevronRight}" Width="12" Height="12" />
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center"
+                                Spacing="8" Margin="0,0,0,10">
+                        <TextBlock Classes="muted" VerticalAlignment="Center"
+                                   Text="{x:Static res:Strings.Manage_ResultsPerPage}" />
+                        <ComboBox MinWidth="76" MinHeight="30"
+                                  ItemsSource="{Binding PageSizeOptions}"
+                                  SelectedItem="{Binding SelectedPageSize}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Right: empty state -->
+        <StackPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Spacing="14" IsVisible="{Binding !HasSelection}">
+            <PathIcon Data="{StaticResource Tools}" Width="40" Height="40" Foreground="#4B5563"
+                      HorizontalAlignment="Center" />
+            <TextBlock FontSize="13" Foreground="#6B7280" HorizontalAlignment="Center"
+                       Text="{x:Static res:Strings.Builds_NoSelection}" />
+        </StackPanel>
+
+        <!-- Right: selected game -->
+        <ScrollViewer Grid.Row="1" Grid.Column="1" Margin="0,16,0,0"
                       IsVisible="{Binding HasSelection}">
-            <StackPanel Spacing="12" MaxWidth="720" HorizontalAlignment="Left">
+            <StackPanel Spacing="12" MaxWidth="720">
 
                 <Grid ColumnDefinitions="*,Auto" DataContext="{Binding ActiveGame}">
                     <StackPanel>
-                        <TextBlock FontSize="20" FontWeight="Bold" Text="{Binding Name}" TextWrapping="Wrap" />
+                        <TextBlock FontSize="22" FontWeight="Bold" Text="{Binding Name}" TextWrapping="Wrap" />
                         <TextBlock Classes="tiny" Text="{Binding AppId}" />
                     </StackPanel>
-                    <Button Grid.Column="1" VerticalAlignment="Center"
-                            Content="{x:Static res:Strings.Nav_Manage}"
-                            Command="{Binding DataContext.OpenInManageCommand, ElementName=Root}" />
                 </Grid>
 
                 <!-- Variants -->
@@ -65,7 +122,7 @@
                     <StackPanel Spacing="8">
                         <TextBlock Classes="section-title" Text="{x:Static res:Strings.Builds_Title}" />
                         <ListBox ItemsSource="{Binding Variants}" SelectedItem="{Binding SelectedVariant}"
-                                 Background="Transparent" BorderThickness="0">
+                                 Background="Transparent" BorderThickness="0" Padding="0">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Border Classes="tile" Margin="0,0,0,6" Padding="10,8">
@@ -73,9 +130,9 @@
                                             <StackPanel>
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <TextBlock FontWeight="SemiBold" Text="{Binding Label}" />
-                                                    <Border Background="#3a2f14" CornerRadius="5" Padding="6,1"
+                                                    <Border Background="#332F1A" CornerRadius="4" Padding="6,1"
                                                             IsVisible="{Binding IsActive}">
-                                                        <TextBlock FontSize="10.5" Foreground="#fbbf24"
+                                                        <TextBlock FontSize="10.5" Foreground="#FBBF24"
                                                                    Text="{x:Static res:Strings.Builds_Active}" />
                                                     </Border>
                                                 </StackPanel>
@@ -115,7 +172,7 @@
                 <Border Classes="card">
                     <StackPanel Spacing="8">
                         <TextBlock Classes="section-title" Text="{x:Static res:Strings.Builds_Editor_Title}" />
-                        <TextBox AcceptsReturn="True" MinHeight="220" FontFamily="monospace"
+                        <TextBox AcceptsReturn="True" MinHeight="200" FontFamily="monospace"
                                  Text="{Binding EditorText, Mode=TwoWay}" />
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Button Content="{x:Static res:Strings.Builds_Action_Save}"
@@ -140,8 +197,11 @@
                                    Text="{x:Static res:Strings.Builds_Select_SharedHint}" />
 
                         <StackPanel Spacing="6" IsVisible="{Binding IsSelectMode}">
-                            <TextBox Watermark="{x:Static res:Strings.Builds_Depot_Search}"
-                                     Text="{Binding DepotSearchText, Mode=TwoWay}" />
+                            <Grid>
+                                <TextBox Classes="search" Watermark="{x:Static res:Strings.Builds_Depot_Search}"
+                                         Text="{Binding DepotSearchText, Mode=TwoWay}" />
+                                <PathIcon Classes="search" Data="{StaticResource Search}" />
+                            </Grid>
                             <TextBlock Classes="muted" Text="{x:Static res:Strings.Manage_LoadingDepotInfo}"
                                        IsVisible="{Binding IsLoadingDepots}" />
                             <TextBlock Classes="muted" Text="{x:Static res:Strings.Builds_Depot_NoMatch}"
@@ -174,7 +234,7 @@
                                 <Button Content="{x:Static res:Strings.Settings_Change}"
                                         Command="{Binding ChangeDepotFolderCommand}" />
                                 <Button Classes="accent" Content="{x:Static res:Strings.Builds_Action_Download}"
-                                        Command="{Binding StartDepotDownloadCommand}"
+                                        Command="{Binding ConfirmDepotDownloadCommand}"
                                         IsEnabled="{Binding HasDepotSelection}" />
                                 <Button Content="{x:Static res:Strings.Builds_Action_Cancel}"
                                         Command="{Binding CancelDepotDownloadCommand}" />

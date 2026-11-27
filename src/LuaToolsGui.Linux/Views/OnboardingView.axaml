@@ -4,8 +4,10 @@
              xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
              x:Class="LuaToolsGui.Views.OnboardingView"
              x:DataType="vm:OnboardingViewModel">
-    <Border Background="#e00a0c10">
-        <Border Classes="card" Width="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Border Background="#CC0A0C10">
+        <Border Width="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="#2B2B2B" BorderBrush="#1FFFFFFF" BorderThickness="1"
+                CornerRadius="8" Padding="20">
             <StackPanel Spacing="14">
                 <TextBlock FontSize="22" FontWeight="Bold" Text="{x:Static res:Strings.Onboarding_Title}" />
 
