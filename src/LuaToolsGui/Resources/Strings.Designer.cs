@@ -398,6 +398,9 @@ public static class Strings
         public static string Plugin_Version_Offline => Get(nameof(Plugin_Version_Offline));
         public static string Plugin_Status_OfflineCheck => Get(nameof(Plugin_Status_OfflineCheck));
         public static string Plugin_Status_Port8080Busy => Get(nameof(Plugin_Status_Port8080Busy));
+        public static string Plugin_Status_LinuxRestartSteam => Get(nameof(Plugin_Status_LinuxRestartSteam));
+        public static string Plugin_Toast_InstalledLinux => Get(nameof(Plugin_Toast_InstalledLinux));
+        public static string Plugin_Toast_RemovedLinux => Get(nameof(Plugin_Toast_RemovedLinux));
         public static string Plugin_Confirm_RestartBody => Get(nameof(Plugin_Confirm_RestartBody));
         public static string Plugin_Confirm_RestartCaption => Get(nameof(Plugin_Confirm_RestartCaption));
         public static string Plugin_Toast_Title => Get(nameof(Plugin_Toast_Title));

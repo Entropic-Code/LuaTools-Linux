@@ -21,6 +21,31 @@ public class CefInjectorService : IHostedService
     // loop doesn't pay a connect handshake every tick. Opened lazily, evicted (and reopened next call)
     // on any socket error. Touched only from the single InjectionLoop task (+ StopAsync on shutdown),
     // so no locking is needed. _cdpId hands out unique CDP command ids for response correlation.
+    /// <summary>Linux-only shim. Steam's own <c>steam://install/&lt;appid&gt;</c> links (what the store page's
+    /// "games added since your last restart" popup builds for each app) hand the install to the real Steam
+    /// client, which answers "An error occurred while installing AppID ...: No licenses" for anything the
+    /// account doesn't own — and on Linux there is no license shim to make it work. LuaTools downloads the
+    /// content itself, so the click is redirected to the app's Add page with the appid pre-filled.
+    /// Idempotent: the flag guard survives luatools.js being re-injected every cycle.</summary>
+    private const string LinuxInstallHook = """
+(function () {
+  if (window.__LuaToolsLinuxInstallHook) return;
+  window.__LuaToolsLinuxInstallHook = true;
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href^="steam://install/"]') : null;
+    if (!a) return;
+    var id = (a.getAttribute('href') || '').split('/').pop();
+    if (!/^[0-9]+$/.test(id)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      if (window.Millennium && window.Millennium.callServerMethod)
+        window.Millennium.callServerMethod('luatools', 'OpenDownloadPage', { appid: id });
+    } catch (_) {}
+  }, true);
+})();
+""";
+
     private readonly Dictionary<string, ClientWebSocket> _sockets = new();
     private int _cdpId;
 
@@ -43,14 +68,23 @@ public class CefInjectorService : IHostedService
         _log = logger;
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        await ReloadPluginFilesAsync();
+        // Never make host startup wait on plugin files or Steam being up. Linux hit exactly that: the
+        // blocking variant left host.Start() pending indefinitely, so the main window was never created.
+        // The injector's first real poll is a second away anyway.
+        _ = Task.Run(async () =>
+        {
+            try { await ReloadPluginFilesAsync(); }
+            catch (Exception ex) { _log.LogWarning(ex, "Could not load luatools.js"); }
 
-        _ = Task.Run(() => InjectionLoop(_cts.Token), _cts.Token);
-        _log.LogInformation("CEF injector started");
+            _ = Task.Run(() => InjectionLoop(_cts.Token), _cts.Token);
+            _log.LogInformation("CEF injector started");
+        }, _cts.Token);
+
+        return Task.CompletedTask;
     }
 
     /// <summary>(Re)reads luatools.js + the polyfill from disk into memory. Called once at startup, and
@@ -130,7 +164,7 @@ public class CefInjectorService : IHostedService
                         // injected by tab ID" is the wrong signal. Check liveness in the CURRENT context every
                         // cycle instead (window.__LuaToolsReady, set as the last statement of luatools.js's
                         // main IIFE) and re-inject whenever it's gone.
-                        var script = _polyfillJs + "\n" + _luatoolsJs;
+                        var script = _polyfillJs + "\n" + (Platform.IsWindows ? "" : LinuxInstallHook + "\n") + _luatoolsJs;
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)
@@ -152,6 +186,16 @@ public class CefInjectorService : IHostedService
                                 var alive = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsReady === true)", ct);
                                 if (alive != "true")
                                     await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, script, ct);
+                                else if (!Platform.IsWindows)
+                                {
+                                    // A tab that already runs luatools.js from a previous app run keeps that
+                                    // JS context; without this, a newly added Linux hook would never reach
+                                    // tabs that were injected before the app restarted.
+                                    var hooked = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!,
+                                        "String(window.__LuaToolsLinuxInstallHook === true)", ct);
+                                    if (hooked != "true")
+                                        await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, LinuxInstallHook, ct);
+                                }
 
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
                             }
@@ -233,6 +277,9 @@ public class CefInjectorService : IHostedService
             // Menu actions (Settings, Fixes, Restart Steam). Same mixed-content problem, same fix.
             ["OpenSettings"] = ("POST", "/open/settings"),
             ["OpenFix"] = ("POST", "/open/fix/{appid}"),
+            // Linux only: the "games added since your last restart" popup's install links are redirected
+            // here (see LinuxInstallHook) instead of asking Steam to install an unlicensed app.
+            ["OpenDownloadPage"] = ("POST", "/open/download/{appid}"),
             ["RestartSteam"] = ("POST", "/restart-steam"),
             // Open an external URL (Discord link, etc.), and check-for-updates. Also route
             // through the bridge (previously used a dead direct-fetch to a proxy port).

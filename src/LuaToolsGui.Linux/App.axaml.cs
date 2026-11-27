@@ -98,6 +98,13 @@ public partial class App : Application
                 services.AddSingleton<AppliedFixIndexService>();
                 services.AddSingleton<UnlockerService>();
                 services.AddSingleton<PluginInstallerService>();
+                // Linux install path: depots go straight into the Steam library and an appmanifest is
+                // written, because Steam itself has no license for these apps.
+                services.AddSingleton<GameInstallService>();
+                // License injection on Linux goes through SLSsteam's config (the LD_AUDIT loader).
+                services.AddSingleton<SlsSteamService>();
+                // Depot keys in Steam's own config.vdf, so Steam's downloads/repairs can decrypt.
+                services.AddSingleton<SteamConfigVdfService>();
                 services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();
@@ -108,16 +115,12 @@ public partial class App : Application
                 services.AddSingleton<LuaToolsGui.Services.Downloads.ManifestJobFactory>();
                 services.AddSingleton<PluginAddService>();
                 services.AddSingleton<HttpServerService>();
-                // The loopback server only exists to serve the store-page plugin that is injected into
-                // Steam's CEF. Nothing may be injected here, so it is never started: no local HTTP
-                // surface, no automatic Steam interaction, no auto-update poke from a plugin request.
-                // Push-to-run for the plugin is gone with it; the app itself does not need the port.
-                // services.AddHostedService(sp => sp.GetRequiredService<HttpServerService>());
-
-                // The CEF injector is a Windows-only loader; it is resolvable (PluginInstallerService
-                // depends on it) but never started as a hosted service here. Left as a singleton only
-                // so the installer can be constructed; nothing calls into Steam from it.
+                services.AddHostedService(sp => sp.GetRequiredService<HttpServerService>());
+                // The injector is platform-neutral (CDP over 127.0.0.1:8080); only the Windows loader DLL
+                // and its junction were Windows-specific. Hosted here so the store-page plugin's JS is
+                // injected into Steam's store tabs on Linux too.
                 services.AddSingleton<CefInjectorService>();
+                services.AddHostedService(sp => sp.GetRequiredService<CefInjectorService>());
                 services.AddSingleton<DownloadViewModel>();
                 services.AddSingleton<SettingsViewModel>();
                 services.AddSingleton<ManageViewModel>();

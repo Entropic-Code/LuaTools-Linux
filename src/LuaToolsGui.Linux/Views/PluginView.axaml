@@ -52,7 +52,8 @@
                                        Text="{Binding FrontendStatus}" />
                         </Grid>
 
-                        <Grid ColumnDefinitions="18,180,*">
+                        <Grid ColumnDefinitions="18,180,*"
+                              IsVisible="{Binding ShowLoaderRow}">
                             <PathIcon Data="{StaticResource Checkmark}" Width="13" Height="13"
                                       Foreground="#34d399" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Classes="muted" VerticalAlignment="Center"

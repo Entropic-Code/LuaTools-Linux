@@ -446,6 +446,9 @@ This deletes the .lua files from Steam\config\stplug-in.</value></data>
   <data name="Plugin_Version_Offline" xml:space="preserve"><value>offline</value></data>
   <data name="Plugin_Status_OfflineCheck" xml:space="preserve"><value>Couldn't reach GitHub to check for updates.</value></data>
   <data name="Plugin_Status_Port8080Busy" xml:space="preserve"><value>Another program is already using port 8080, so the plugin's browser bridge may not work. Close whatever's using that port and reinstall or restart Steam.</value></data>
+  <data name="Plugin_Status_LinuxRestartSteam" xml:space="preserve"><value>Installed, but Steam isn't running with its debug port open. Use "Restart Steam" in LuaTools so the plugin can load.</value></data>
+  <data name="Plugin_Toast_InstalledLinux" xml:space="preserve"><value>Plugin installed. Restart Steam from LuaTools to load it.</value></data>
+  <data name="Plugin_Toast_RemovedLinux" xml:space="preserve"><value>Plugin removed. Steam can keep running.</value></data>
   <data name="Plugin_Confirm_RestartBody" xml:space="preserve"><value>This will close and restart Steam to apply the loader. Continue?</value></data>
   <data name="Plugin_Confirm_RestartCaption" xml:space="preserve"><value>Restart Steam</value></data>
   <data name="Plugin_Toast_Title" xml:space="preserve"><value>Plugin</value></data>
