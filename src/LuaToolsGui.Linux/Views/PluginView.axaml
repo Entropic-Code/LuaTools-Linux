@@ -41,9 +41,11 @@
                         <TextBlock Grid.Column="1" Classes="muted" Text="{Binding FrontendStatus}" />
 
                         <TextBlock Grid.Row="1" Classes="tiny" Margin="0,6,0,0"
-                                   Text="{x:Static res:Strings.Plugin_Row_Loader}" />
+                                   Text="{x:Static res:Strings.Plugin_Row_Loader}"
+                                   IsVisible="{Binding ShowLoaderRow}" />
                         <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Classes="muted"
-                                   Text="{Binding DllStatus}" />
+                                   Text="{Binding DllStatus}"
+                                   IsVisible="{Binding ShowLoaderRow}" />
 
                         <TextBlock Grid.Row="2" Classes="tiny" Margin="0,6,0,0"
                                    Text="{x:Static res:Strings.Plugin_Row_InstalledVersion}" />

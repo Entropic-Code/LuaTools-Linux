@@ -138,7 +138,18 @@ public class SteamService(SettingsService settings)
 
         try
         {
-            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = true };
+            // Linux: CDP is what the store-page plugin injects through, and the only reliable switch is the
+            // launch flag. Added only when the plugin installed its marker, so a plain Steam start stays
+            // plain (no extra localhost debug port). steam.sh forwards arguments to the real client.
+            if (!Platform.IsWindows
+                && File.Exists(Path.Combine(path, ".cef-enable-remote-debugging")))
+            {
+                psi.UseShellExecute = false;
+                psi.ArgumentList.Add("-cef-enable-debugging");
+            }
+
+            Process.Start(psi);
             return true;
         }
         catch { return false; }

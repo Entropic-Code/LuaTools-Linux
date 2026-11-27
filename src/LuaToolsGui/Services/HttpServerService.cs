@@ -176,6 +176,8 @@ public class HttpServerService : IHostedService
                 var p when MatchPost(p, "/cancel/{appid}", out var id) => HandleCancel(long.Parse(id)),
                 var p when MatchPost(p, "/remove/{appid}", out var id) => HandleRemove(long.Parse(id)),
                 var p when MatchPost(p, "/open/fix/{appid}", out var id) => HandleOpenFix(long.Parse(id)),
+                var p when MatchPost(p, "/open/download/{appid}", out var id) => HandleOpenDownload(long.Parse(id)),
+                var p when MatchPost(p, "/install/{appid}", out var id) => await HandleInstall(long.Parse(id), req),
                 "/open/settings" when req.HttpMethod == "POST" => HandleOpenSettings(),
                 "/open-url" when req.HttpMethod == "POST" => await HandleOpenUrl(req),
                 "/restart-steam" when req.HttpMethod == "POST" => HandleRestartSteam(),
@@ -247,7 +249,92 @@ public class HttpServerService : IHostedService
         }
         catch { }
         _services.GetRequiredService<PluginAddService>().Start(appId, name);
+        StartLinuxInstallAfterAdd(appId, name);
         return (200, Json(new { success = true }));
+    }
+
+    /// <summary>Linux: once the add finishes, register the appid with SLSsteam so Steam injects a licence and
+    /// the game shows PLAY/INSTALL in the library instead of PURCHASE — the same outcome the Windows loader
+    /// gives. Steam then downloads the content itself, exactly like real LuaTools. (The app's own downloader
+    /// remains available as POST /install/{appid} for when Steam refuses.)</summary>
+    private void StartLinuxInstallAfterAdd(long appId, string? name)
+    {
+        if (Platform.IsWindows) return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var add = _services.GetRequiredService<PluginAddService>();
+                for (int i = 0; i < 900; i++)
+                {
+                    var st = add.GetState(appId);
+                    bool busy = st is not null && (st.Checking || st.Sources.Any(s => s.Downloading));
+                    if (st is not null && !busy && st.InstallStatus is not null) break;
+                    await Task.Delay(1000);
+                }
+
+                var final = add.GetState(appId);
+                if (final?.InstallFailed == true) return;
+                if (_installer.ReadInstalledLua(appId) is null) return;
+
+                var sls = _services.GetRequiredService<SlsSteamService>();
+                if (!sls.IsAvailable)
+                {
+                    OnUiThread(() => _services.GetRequiredService<ToastService>().Show("LuaTools",
+                        "Added, but SLSsteam isn't installed, so Steam won't show this game as owned.", error: true));
+                    return;
+                }
+
+                var (ok, error) = sls.AddApp(appId);
+                if (!ok)
+                {
+                    OnUiThread(() => _services.GetRequiredService<ToastService>().Show("LuaTools",
+                        $"Added, but licensing it failed: {error}", error: true));
+                    return;
+                }
+
+                // Steam now owns the app, but it cannot download it: the depot keys that make the chunks
+                // decryptable live in the lua, which real Steam never reads (it stops with "Missing
+                // decryption key"). LuaTools has them, so it installs the content and writes the appmanifest;
+                // Steam then just lists it as installed and stays out of the way.
+                var install = await _services.GetRequiredService<GameInstallService>()
+                    .InstallAsync(appId, name ?? final?.GameName);
+                string text = install.Ok
+                    ? "Added and installed. Restart Steam from LuaTools to see it in your library."
+                    : $"Added and licensed, but the content download failed: {install.Error}";
+                OnUiThread(() => _services.GetRequiredService<ToastService>().Show("LuaTools", text, error: !install.Ok));
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning("Post-add licensing failed: {Message}", ex.Message);
+            }
+        });
+    }
+
+    /// <summary>Manual trigger for the same pipeline ("install this game into my library").</summary>
+    private async Task<(int, string)> HandleInstall(long appId, HttpListenerRequest req)
+    {
+        string? name = null;
+        bool dryRun = false;
+        try
+        {
+            using var reader = new StreamReader(req.InputStream, req.ContentEncoding);
+            var body = await reader.ReadToEndAsync();
+            if (!string.IsNullOrWhiteSpace(body))
+            {
+                var json = JsonSerializer.Deserialize<JsonElement>(body);
+                if (json.ValueKind == JsonValueKind.Object)
+                {
+                    if (json.TryGetProperty("name", out var n)) name = n.GetString();
+                    if (json.TryGetProperty("dryRun", out var d) && d.ValueKind == JsonValueKind.True) dryRun = true;
+                }
+            }
+        }
+        catch { }
+
+        var res = await _services.GetRequiredService<GameInstallService>().InstallAsync(appId, name, dryRun);
+        return (200, Json(new { success = res.Ok, error = res.Error, installDir = res.InstallDir, bytes = res.Bytes }));
     }
 
     /// <summary>Serialize the headless add state so the plugin popup mirrors what the app would show.</summary>
@@ -460,6 +547,21 @@ public class HttpServerService : IHostedService
             window.RestoreFromTray();
             window.NavigateToFixes();
             _ = fixes.OpenForAppIdAsync(appId);
+        });
+    }
+
+    /// <summary>Open the Add/Download page pre-seeded with an appid. Used by the Linux store-page shim:
+    /// Steam's own "install" links fail on an unlicensed app ("No licenses"), so the click is redirected
+    /// here, where LuaTools downloads the content itself.</summary>
+    private (int, string) HandleOpenDownload(long appId)
+    {
+        return OnUiThread(() =>
+        {
+            var window = _services.GetRequiredService<MainWindow>();
+            var download = _services.GetRequiredService<ViewModels.DownloadViewModel>();
+            window.RestoreFromTray();
+            window.NavigateToAdd();
+            download.SeedSearch(appId);
         });
     }
 

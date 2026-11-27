@@ -1,3 +1,4 @@
+using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
@@ -62,6 +63,10 @@ public partial class PluginViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanUninstall))]
     private bool _isBusy;
     public bool NotBusy => !IsBusy;
+
+    /// <summary>The Loader row describes the Windows winmm.dll proxy; Linux injects over CDP and has no
+    /// such file, so the row is hidden instead of permanently reading "Not installed".</summary>
+    public bool ShowLoaderRow => Platform.IsWindows;
     public bool CanUninstall => IsInstalled && !IsBusy;
 
     [ObservableProperty] private double _progress;
@@ -79,7 +84,10 @@ public partial class PluginViewModel : ObservableObject
     private async Task RefreshAsync(bool force)
     {
         var st = await _installer.GetStatusAsync(force);
-        IsInstalled = st.FrontendInstalled && st.DllInstalled;
+        // Linux has no loader DLL to check: the hosted CDP injector IS the loader there, so the frontend
+        // alone is a complete install. Keeping the Windows rule would leave the page permanently at
+        // "Install" with no way to uninstall.
+        IsInstalled = st.FrontendInstalled && (st.DllInstalled || !Platform.IsWindows);
         InstalledVersion = st.InstalledTag ?? (IsInstalled ? Resources.Strings.Plugin_Version_Unknown : "—");
         LatestVersion = st.Offline ? Resources.Strings.Plugin_Version_Offline : (st.LatestTag ?? "—");
         FrontendInstalled = st.FrontendInstalled;
@@ -96,11 +104,29 @@ public partial class PluginViewModel : ObservableObject
         // only worth surfacing once we actually know install state, not on every offline check.
         StatusLine = st.Offline ? Resources.Strings.Plugin_Status_OfflineCheck
             : st.Port8080Busy ? Resources.Strings.Plugin_Status_Port8080Busy
+            : !Platform.IsWindows && st.FrontendInstalled && !await CdpUpAsync()
+                ? Resources.Strings.Plugin_Status_LinuxRestartSteam
             : null;
     }
 
+    private static readonly HttpClient CdpProbe = AppHttp.Create(TimeSpan.FromMilliseconds(400));
+
+    /// <summary>Is Steam's own CDP endpoint answering? On Linux that is the plugin's whole transport, so
+    /// "installed but nothing on 8080" means Steam was started without the debug flag.</summary>
+    private static async Task<bool> CdpUpAsync()
+    {
+        try
+        {
+            var body = await CdpProbe.GetStringAsync("http://127.0.0.1:8080/json");
+            return body.TrimStart().StartsWith('[');
+        }
+        catch { return false; }
+    }
+
     private static Task<bool> ConfirmSteamRestart() =>
-        Platform.ConfirmAsync(
+        // Linux installs only touch the frontend folder; Steam is never stopped, so there is nothing to
+        // warn about. The restart that IS needed (to get the debug flag) is offered as a status hint.
+        !Platform.IsWindows ? Task.FromResult(true) : Platform.ConfirmAsync(
             Resources.Strings.Plugin_Confirm_RestartCaption,
             Resources.Strings.Plugin_Confirm_RestartBody, MessageKind.Warning);
 
@@ -123,7 +149,7 @@ public partial class PluginViewModel : ObservableObject
         {
             var (ok, error) = await _installer.InstallAsync(MakeProgress());
             _toast.Show(Resources.Strings.Plugin_Toast_Title, ok
-                ? Resources.Strings.Plugin_Toast_Installed
+                ? (Platform.IsWindows ? Resources.Strings.Plugin_Toast_Installed : Resources.Strings.Plugin_Toast_InstalledLinux)
                 : string.Format(Resources.Strings.Plugin_Toast_InstallFailed, error), error: !ok);
         }
         finally
@@ -145,7 +171,7 @@ public partial class PluginViewModel : ObservableObject
         {
             var (ok, error) = await _installer.UninstallAsync();
             _toast.Show(Resources.Strings.Plugin_Toast_Title, ok
-                ? Resources.Strings.Plugin_Toast_Removed
+                ? (Platform.IsWindows ? Resources.Strings.Plugin_Toast_Removed : Resources.Strings.Plugin_Toast_RemovedLinux)
                 : string.Format(Resources.Strings.Plugin_Toast_UninstallFailed, error), error: !ok);
         }
         finally

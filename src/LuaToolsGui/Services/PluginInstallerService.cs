@@ -248,16 +248,18 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     /// <summary>Fast, network-free check: the plugin frontend + a loader slot are both present. Used by the
     /// first-run onboarding gate (no GitHub round-trip, unlike <see cref="GetStatusAsync"/>).</summary>
     public bool IsInstalledLocally() =>
-        Platform.IsWindows // the loader is a winmm.dll hijack: there is nothing to install on Linux
-        && File.Exists(LuatoolsJsPath)
+        // On Linux the frontend IS the plugin: the JS is injected through Steam's own CDP (see
+        // CefInjectorService), so there is no loader DLL to look for. On Windows both halves are required.
+        File.Exists(LuatoolsJsPath)
+        && (!Platform.IsWindows
+            || Slots.Any(s => SlotPath(s) is { } p && File.Exists(p))
+            || LegacyDllPaths.Any(File.Exists))
         && (Slots.Any(s => SlotPath(s) is { } p && File.Exists(p)) || LegacyDllPaths.Any(File.Exists));
 
     public async Task<PluginStatus> GetStatusAsync(bool force = false, CancellationToken ct = default)
     {
-        // Linux has no compatible loader: report a clean "not installed" state instead of probing
-        // Windows-only slots and hammering GitHub for a release that can't be used here.
-        if (!Platform.IsWindows)
-            return new PluginStatus(false, false, false, null, null, false, false, false, false);
+        // On Linux only the frontend exists; there are no loader slots to verify.
+        if (!Platform.IsWindows) return await GetLinuxStatusAsync(force, ct);
 
         bool frontend = File.Exists(LuatoolsJsPath);
         // "installed" if AT LEAST ONE slot's proxy is present. A partial/mid-migration state still counts
@@ -304,9 +306,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     // ── Install / update ──
     public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default)
     {
-        if (!Platform.IsWindows)
-            return (false, "The store-page plugin is a Windows-only winmm.dll loader injected into Steam's CEF. " +
-                           "On Linux the app itself manages luas and manifests; there is no plugin to install.");
+        if (!Platform.IsWindows) return await InstallLinuxAsync(progress, ct);
 
         if (SteamDir is not { } steamDir) return (false, Resources.Strings.Plugin_Err_SteamNotFound);
 
@@ -435,8 +435,6 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     /// Fire-and-forget safe: swallows offline/errors. Called from the app's Steam-open update flow.</summary>
     public async Task<bool> AutoUpdateAsync(CancellationToken ct = default)
     {
-        if (!Platform.IsWindows) return false;
-
         try
         {
             var st = await GetStatusAsync(force: true, ct);
@@ -450,10 +448,94 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     // ── Uninstall ──
     public Task<(bool ok, string? error)> UninstallAsync(CancellationToken ct = default)
     {
-        if (!Platform.IsWindows)
-            return Task.FromResult<(bool, string?)>((false, "The store-page plugin is Windows-only; there is none installed here."));
+        if (!Platform.IsWindows) return UninstallLinuxAsync(ct);
 
         return UninstallCoreAsync(ct);
+    }
+
+    // ── Linux: frontend only, injected over Steam's own CDP ──────────
+    //
+    // The Windows plugin is split in two: a JS frontend and a winmm.dll proxy whose only remaining job is
+    // "launch LuaTools when Steam opens" (CDP itself is opened by the .cef-enable-remote-debugging marker).
+    // Linux needs neither half of that loader: CefInjectorService already speaks plain CDP on
+    // 127.0.0.1:8080, which Steam's Linux client opens itself when started with -cef-enable-debugging
+    // (SteamService.StartSteam adds it whenever the marker is present). So the port is the frontend, the
+    // marker, and hosting the injector — the JS and the RPC bridge are unchanged.
+
+    private async Task<PluginStatus> GetLinuxStatusAsync(bool force, CancellationToken ct)
+    {
+        bool frontend = File.Exists(LuatoolsJsPath);
+        bool port8080Busy = await IsPort8080BusyAsync();
+        var manifest = ReadManifest();
+        var latest = await FetchLatestAsync(force, ct);
+
+        if (latest is null)
+            return new PluginStatus(frontend, false, false, manifest?.Tag, null, UpdateAvailable: false,
+                false, Offline: true, port8080Busy);
+
+        bool updateAvailable = frontend && manifest?.Tag != latest.TagName;
+        return new PluginStatus(frontend, false, false, manifest?.Tag, latest.TagName, updateAvailable,
+            false, Offline: false, port8080Busy);
+    }
+
+    private async Task<(bool ok, string? error)> InstallLinuxAsync(
+        IProgress<double?>? progress, CancellationToken ct)
+    {
+        if (SteamDir is not { } steamDir) return (false, Resources.Strings.Plugin_Err_SteamNotFound);
+
+        var latest = await FetchLatestAsync(force: true, ct);
+        if (latest is null) return (false, Resources.Strings.Plugin_Err_GithubUnreachable);
+
+        var zipAsset = FindAsset(latest, PluginZipAsset);
+        if (zipAsset is null)
+            return (false, string.Format(Resources.Strings.Plugin_Err_MissingAssets, latest.TagName, PluginZipAsset, "-"));
+
+        string tmp = Path.Combine(Path.GetTempPath(), "luatools-plugin-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            string zipPath = Path.Combine(tmp, PluginZipAsset);
+            await gh.DownloadAsync(zipAsset.DownloadUrl, zipPath, progress, ct);
+
+            string zipSha = AssetHash.OfFile(zipPath);
+            if (AssetDigest(latest, PluginZipAsset) is { } expected && zipSha != expected)
+                return (false, string.Format(Resources.Strings.Plugin_Err_VerifyFailed, PluginZipAsset));
+
+            if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
+            Directory.CreateDirectory(FrontendDir);
+            ZipFile.ExtractToDirectory(zipPath, FrontendDir);
+            NormalizeFrontendLayout();
+            if (!File.Exists(LuatoolsJsPath))
+                return (false, Resources.Strings.Plugin_Err_NoLuatoolsJs);
+
+            // Pick the new JS up in the running process immediately (the injector re-reads it; the page
+            // loop re-injects within a second without needing a Steam restart).
+            await injector.ReloadPluginFilesAsync();
+
+            // Marker file: Steam's own client-side check for self-enabling CDP exists on Linux too, but only
+            // some builds honour it — the launch flag in SteamService.StartSteam is the reliable half.
+            try { File.WriteAllText(CdpMarkerPath!, ""); } catch { /* marker is best-effort */ }
+
+            WriteManifest(new Manifest { Tag = latest.TagName, ZipSha = zipSha });
+            return (true, null);
+        }
+        catch (Exception ex) { return (false, ex.Message); }
+        finally { try { Directory.Delete(tmp, recursive: true); } catch { /* temp cleanup */ } }
+    }
+
+    private Task<(bool ok, string? error)> UninstallLinuxAsync(CancellationToken ct)
+    {
+        return Task.Run(() =>
+        {
+            try
+            {
+                if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
+                if (CdpMarkerPath is { } marker && File.Exists(marker)) File.Delete(marker);
+                _ = injector.ReloadPluginFilesAsync(); // stops injecting; no Steam restart needed
+                return ((bool, string?))(true, null);
+            }
+            catch (Exception ex) { return (false, (string?)ex.Message); }
+        }, ct);
     }
 
     private Task<(bool ok, string? error)> UninstallCoreAsync(CancellationToken ct = default)

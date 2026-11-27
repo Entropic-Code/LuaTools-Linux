@@ -55,6 +55,11 @@ public partial class App : Application
                     services.AddSingleton<AppliedFixIndexService>();
                     services.AddSingleton<UnlockerService>();
                     services.AddSingleton<PluginInstallerService>();
+                    // Linux install path: depots go straight into the Steam library and an appmanifest is
+                    // written, because Steam itself has no license for these apps.
+                    services.AddSingleton<GameInstallService>();
+                    // License injection on Linux goes through SLSsteam's config (the LD_AUDIT loader).
+                    services.AddSingleton<SlsSteamService>();
                     services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                     services.AddSingleton<AuthService>();
                     services.AddSingleton<LuaToolsApiClient>();
@@ -66,9 +71,11 @@ public partial class App : Application
                     services.AddSingleton<PluginAddService>();
                     services.AddSingleton<HttpServerService>();
                     services.AddHostedService(sp => sp.GetRequiredService<HttpServerService>());
-                    // The CEF injector is a Windows-only loader; it is resolvable (PluginInstallerService
-                    // depends on it) but never started as a hosted service here.
+                    // The injector is platform-neutral (CDP over 127.0.0.1:8080); only the Windows loader DLL
+                    // and its junction were Windows-specific. Hosted here so the store-page plugin's JS is
+                    // injected into Steam's store tabs on Linux too.
                     services.AddSingleton<CefInjectorService>();
+                    services.AddHostedService(sp => sp.GetRequiredService<CefInjectorService>());
                     services.AddSingleton<DownloadViewModel>();
                     services.AddSingleton<SettingsViewModel>();
                     services.AddSingleton<ManageViewModel>();

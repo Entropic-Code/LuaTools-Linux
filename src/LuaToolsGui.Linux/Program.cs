@@ -24,10 +24,23 @@ public static class Program
             else if (arg.Equals("--minimized", StringComparison.OrdinalIgnoreCase)) startMinimized = true;
         }
 
-        // One instance only: two copies share ~/.config/LuaToolsGui (auth.dat, caches) and would lock
-        // each other's files. A relaunch forwards its URL to the live instance and exits.
-        using var single = new Mutex(initiallyOwned: true, "LuaToolsGui.Linux.SingleInstance", out bool isFirst);
-        if (!isFirst)
+        // One instance only: two copies share ~/.config/LuaToolsGui (auth.dat, caches) and would fight over
+        // the loopback API port. This used a named Mutex, which is not reliable here: separate launches kept
+        // coming up as "first" and stacked windows. An exclusive file lock is advisory but enforced by the
+        // kernel on Unix and released automatically when the process dies, abandoned or not. A relaunch
+        // forwards its URL to the live instance and exits.
+        string lockPath = Path.Combine(
+            Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") ?? Path.GetTempPath(),
+            $"luatools-{Environment.UserName}.lock");
+        FileStream? instanceLock = null;
+        try
+        {
+            instanceLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException) { /* a live instance holds it */ }
+        catch (UnauthorizedAccessException) { /* read-only runtime dir: behave as first, as before */ }
+
+        if (instanceLock is null)
         {
             if (protocolUrl is not null) Services.ProtocolService.WritePending(protocolUrl);
             SingleInstance.Send(startMinimized ? "minimized" : "show");
@@ -45,6 +58,7 @@ public static class Program
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnExplicitShutdown);
 
         SingleInstance.Stop();
+        instanceLock.Dispose();
         return 0;
     }
 
