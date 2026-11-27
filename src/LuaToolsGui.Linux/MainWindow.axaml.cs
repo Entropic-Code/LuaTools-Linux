@@ -27,6 +27,11 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, Control> _views = [];
 
     private TrayIcon? _tray;
+
+    /// <summary>Ghostline quits on a middle click of the tray icon. Avalonia's TrayIcon cannot report which
+    /// button was used, so the desktop's StatusNotifier <c>SecondaryActivate</c> signal (what a middle click
+    /// sends) is watched directly over D-Bus. Optional: no dbus-monitor, no middle-click quit.</summary>
+    private TrayMiddleClickWatch? _trayMiddle;
     private bool _reallyExiting;
     private bool _shutdownRequested;
     private string _current = "home";
@@ -290,7 +295,8 @@ public partial class MainWindow : Window
             };
             try { _tray.Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://LuaTools/Assets/icon.ico"))); }
             catch { /* icon decode unsupported: some trays still show a placeholder */ }
-            _tray.Clicked += (_, _) => RestoreFromTray();
+            _tray.Clicked += (_, _) => ToggleFromTray();
+            _trayMiddle = new TrayMiddleClickWatch(ExitApp);
             if (Application.Current is { } app) TrayIcon.SetIcons(app, new TrayIcons { _tray });
         }
         catch
@@ -304,8 +310,7 @@ public partial class MainWindow : Window
         if (!_reallyExiting && _settings.MinimizeToTray && _tray is not null)
         {
             e.Cancel = true;
-            Hide();
-            _tray.IsVisible = true;
+            ConcealToTray();
             return;
         }
 
@@ -341,6 +346,8 @@ public partial class MainWindow : Window
     private void ExitApp()
     {
         _reallyExiting = true;
+        _trayMiddle?.Dispose();
+        _trayMiddle = null;
         if (_tray is not null) _tray.IsVisible = false;
         Close();
     }
@@ -350,12 +357,35 @@ public partial class MainWindow : Window
         if (_shutdownRequested) return;
         try
         {
+            ShowInTaskbar = true;
             Show();
             WindowState = WindowState.Normal;
-            if (_tray is not null) _tray.IsVisible = false;
+            // The tray icon stays visible while the app runs (Ghostline keeps its icon mounted and only
+            // toggles the window), so it is not hidden here.
             Activate();
+
+            // X11 refuses focus changes from a tray click unless the window is momentarily raised. The
+            // short topmost pulse is Ghostline's revealWindow trick and is what makes the click feel
+            // instant instead of leaving the window behind the previous one.
+            Topmost = true;
+            Dispatcher.UIThread.Post(() => Topmost = false, DispatcherPriority.Background);
         }
         catch { /* window already closed: the next launch starts a new instance */ }
+    }
+
+    /// <summary>Tray icon click: show the window when it is hidden, hide it when it is up.</summary>
+    private void ToggleFromTray()
+    {
+        if (IsVisible && WindowState != WindowState.Minimized) ConcealToTray();
+        else RestoreFromTray();
+    }
+
+    /// <summary>Hide to the tray without an entry in the taskbar or window list.</summary>
+    private void ConcealToTray()
+    {
+        Hide();
+        ShowInTaskbar = false;
+        if (_tray is not null) _tray.IsVisible = true;
     }
 
     public void ShowInstallNotification(string message, bool error)
@@ -367,5 +397,56 @@ public partial class MainWindow : Window
     private void ToastClose_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: ToastItem item }) _toasts.Dismiss(item);
+    }
+}
+
+/// <summary>Runs dbus-monitor and fires when the tray icon receives a middle click.</summary>
+internal sealed class TrayMiddleClickWatch : IDisposable
+{
+    private const string Match = "type='method_call',member='SecondaryActivate'";
+
+    private readonly System.Diagnostics.Process? _process;
+
+    public TrayMiddleClickWatch(Action onMiddleClick)
+    {
+        string? monitor = File.Exists("/usr/bin/dbus-monitor") ? "/usr/bin/dbus-monitor" : null;
+        if (monitor is null) return;
+
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(monitor)
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("--session");
+            psi.ArgumentList.Add(Match);
+
+            _process = System.Diagnostics.Process.Start(psi);
+            if (_process is null) return;
+
+            _process.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data?.Contains("SecondaryActivate", StringComparison.Ordinal) == true)
+                    Platform.Post(onMiddleClick);
+            };
+            _process.BeginOutputReadLine();
+        }
+        catch
+        {
+            _process?.Dispose();
+            _process = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (_process is { HasExited: false }) _process.Kill(entireProcessTree: true);
+        }
+        catch { /* already gone */ }
+        finally { _process?.Dispose(); }
     }
 }
