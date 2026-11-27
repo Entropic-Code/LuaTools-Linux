@@ -107,6 +107,8 @@ public partial class App : Application
                 services.AddSingleton<SteamConfigVdfService>();
                 // Licences every lua on disk, not just the ones added through the store-page route.
                 services.AddHostedService<LuaLicenseService>();
+                // And mounts them: licence, download, appmanifest, keys — every lua, no manual step.
+                services.AddHostedService<LuaMountService>();
                 services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();
