@@ -29,7 +29,13 @@ public sealed class LuaMountService(
     ILogger<LuaMountService> log) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(20);
-    private readonly HashSet<long> _attempted = [];
+
+    // An app that is not mounted is retried, not written off. Steam removes an unowned app's appmanifest when
+    // it validates the install and finds depots missing, and "uninstall" in the client deletes it too — either
+    // way the content the user asked for is gone again, and a once-per-run guard left it that way until the
+    // next launch. A backoff keeps a game whose download genuinely fails from looping on the network.
+    private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(10);
+    private readonly Dictionary<long, DateTime> _retryAt = [];
     private readonly HashSet<long> _installing = [];
 
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -64,12 +70,14 @@ public sealed class LuaMountService(
             var (licensed, licenseError) = sls.AddApp(appId);
             if (!licensed)
             {
-                if (_attempted.Add(appId))
+                if (!_retryAt.ContainsKey(appId))
                     log.LogWarning("Could not license {AppId}: {Error}", appId, licenseError);
+                _retryAt[appId] = DateTime.UtcNow + RetryAfterFailure;
                 continue;
             }
 
-            if (IsMounted(root, appId) || !_attempted.Add(appId)) continue;
+            if (IsMounted(root, appId)) { _retryAt.Remove(appId); continue; }
+            if (_retryAt.TryGetValue(appId, out var retryAt) && DateTime.UtcNow < retryAt) continue;
 
             _installing.Add(appId);
             _ = Task.Run(async () =>
@@ -86,12 +94,14 @@ public sealed class LuaMountService(
                     {
                         log.LogWarning("Mount of {AppId} failed: {Error}", appId, result.Error);
                         Show($"{appId} is licensed but its content could not be downloaded: {result.Error}", error: true);
+                        _retryAt[appId] = DateTime.UtcNow + RetryAfterFailure;
                     }
                 }
                 catch (Exception ex)
                 {
                     log.LogWarning(ex, "Mount of {AppId} threw", appId);
                     Show($"{appId} is licensed but its content could not be downloaded.", error: true);
+                    _retryAt[appId] = DateTime.UtcNow + RetryAfterFailure;
                 }
                 finally { _installing.Remove(appId); }
             }, CancellationToken.None);
