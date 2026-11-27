@@ -46,3 +46,6 @@ build-release.ps1
 *.p12
 *.pem
 *.snk
+
+# Avalonia build task cache
+src/LuaToolsGui.Linux/.avalonia-build-tasks/

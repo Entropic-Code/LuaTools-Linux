@@ -9,42 +9,95 @@
         Height="720"
         MinWidth="760"
         MinHeight="560"
-        Background="#0e1116"
+        Background="{DynamicResource AppBackgroundBrush}"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="32"
         WindowStartupLocation="CenterScreen">
-    <Grid RowDefinitions="Auto,*">
-        <Border Grid.Row="0"
-                Padding="18,10"
-                Background="#11141b"
-                BorderBrush="#1f2530"
-                BorderThickness="0,0,0,1">
-            <TextBlock FontSize="14" FontWeight="SemiBold" Text="LuaTools" />
-        </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="192,*">
-            <Border Background="#12151c" BorderBrush="#1f2530" BorderThickness="0,0,1,0" Padding="8">
+    <Window.Styles>
+        <Style Selector="Button.caption">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Button.caption:pointerover">
+            <Setter Property="Background" Value="#15FFFFFF" />
+        </Style>
+        <Style Selector="Button.caption.close:pointerover">
+            <Setter Property="Background" Value="#C42B1C" />
+        </Style>
+        <Style Selector="Button.caption Path">
+            <Setter Property="Stroke" Value="#E5E7EB" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="Stretch" Value="None" />
+        </Style>
+        <Style Selector="Button.caption.close:pointerover Path">
+            <Setter Property="Stroke" Value="#FFFFFF" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="32,*">
+        <!-- Custom title bar (the WPF client extends into its Fluent TitleBar). -->
+        <Grid Grid.Row="0"
+              x:Name="TitleBar"
+              ColumnDefinitions="Auto,*,Auto"
+              Background="Transparent"
+              PointerPressed="TitleBar_PointerPressed">
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,0,0" VerticalAlignment="Center">
+                <Image Width="16" Height="16" Source="avares://LuaTools/Assets/logo.png" Stretch="Uniform" />
+                <TextBlock Text="LuaTools" FontSize="12" Foreground="#E5E7EB" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Classes="caption" Click="Minimize_Click" ToolTip.Tip="Minimize">
+                    <Path Data="M0,5 L10,5" />
+                </Button>
+                <Button Classes="caption" Click="Maximize_Click" ToolTip.Tip="Maximize">
+                    <Path Data="M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z" />
+                </Button>
+                <Button Classes="caption close" Click="Close_Click" ToolTip.Tip="Close">
+                    <Path Data="M0.5,0.5 L9.5,9.5 M9.5,0.5 L0.5,9.5" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="190,*">
+            <Border Background="{DynamicResource PaneBackgroundBrush}"
+                    BorderBrush="{DynamicResource DividerBrush}"
+                    BorderThickness="0,0,1,0">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Margin="6,12,6,4" Spacing="8">
-                        <StackPanel Spacing="6" IsVisible="{Binding IsGuest}">
-                            <Button Classes="accent"
-                                    HorizontalAlignment="Stretch"
-                                    Command="{Binding SignInCommand}"
-                                    Content="{x:Static res:Strings.Nav_SignInDiscord}"
-                                    IsVisible="{Binding !IsSigningIn}" />
-                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsSigningIn}">
-                                <ProgressBar Width="40" Height="4" IsIndeterminate="True" VerticalAlignment="Center" />
-                                <TextBlock Classes="tiny" VerticalAlignment="Center"
-                                           Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Border Height="1" Margin="0,6" Background="{DynamicResource DividerBrush}" />
+                        <StackPanel x:Name="FooterNav" Spacing="2" Margin="8,0" />
+                        <StackPanel Margin="14,8,10,10" Spacing="8">
+                            <StackPanel Spacing="6" IsVisible="{Binding IsGuest}">
+                                <Button Classes="accent"
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding SignInCommand}"
+                                        Content="{x:Static res:Strings.Nav_SignInDiscord}"
+                                        IsVisible="{Binding !IsSigningIn}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsSigningIn}">
+                                    <ProgressBar Width="40" Height="3" IsIndeterminate="True" VerticalAlignment="Center" />
+                                    <TextBlock Classes="tiny" VerticalAlignment="Center"
+                                               Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
+                                </StackPanel>
+                                <TextBlock Classes="tiny" Foreground="#f87171" TextWrapping="Wrap"
+                                           Text="{Binding SignInError}"
+                                           IsVisible="{Binding SignInError, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
                             </StackPanel>
-                            <TextBlock Classes="tiny" Foreground="#f87171" TextWrapping="Wrap"
-                                       Text="{Binding SignInError}"
-                                       IsVisible="{Binding SignInError, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+                            <TextBlock Classes="tiny" TextTrimming="CharacterEllipsis"
+                                       Text="{Binding FooterStatus}" ToolTip.Tip="{Binding FooterStatus}" />
                         </StackPanel>
-                        <TextBlock Classes="tiny" TextTrimming="CharacterEllipsis"
-                                   Text="{Binding FooterStatus}" ToolTip.Tip="{Binding FooterStatus}" />
                     </StackPanel>
 
-                    <ScrollViewer>
-                        <StackPanel x:Name="NavList" Spacing="2" />
+                    <ScrollViewer Margin="0,38,0,0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="NavList" Spacing="2" Margin="8,0" />
                     </ScrollViewer>
                 </DockPanel>
             </Border>
@@ -58,6 +111,30 @@
             <views:OnboardingView Grid.ColumnSpan="2"
                                   DataContext="{Binding Onboarding}"
                                   IsVisible="{Binding IsOpen}" />
+
+            <!-- The window has no system frame (custom title bar only), so the edges are resize grips. -->
+            <Grid Grid.RowSpan="2" ZIndex="99">
+                <Border Height="5" VerticalAlignment="Top" Background="Transparent"
+                        Cursor="TopSide" Tag="North" PointerPressed="ResizeGrip_Pressed" />
+                <Border Height="5" VerticalAlignment="Bottom" Background="Transparent"
+                        Cursor="BottomSide" Tag="South" PointerPressed="ResizeGrip_Pressed" />
+                <Border Width="5" HorizontalAlignment="Left" Background="Transparent"
+                        Cursor="LeftSide" Tag="West" PointerPressed="ResizeGrip_Pressed" />
+                <Border Width="5" HorizontalAlignment="Right" Background="Transparent"
+                        Cursor="RightSide" Tag="East" PointerPressed="ResizeGrip_Pressed" />
+                <Border Width="9" Height="9" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Background="Transparent" Cursor="TopLeftCorner" Tag="NorthWest"
+                        PointerPressed="ResizeGrip_Pressed" />
+                <Border Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Background="Transparent" Cursor="TopRightCorner" Tag="NorthEast"
+                        PointerPressed="ResizeGrip_Pressed" />
+                <Border Width="9" Height="9" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                        Background="Transparent" Cursor="BottomLeftCorner" Tag="SouthWest"
+                        PointerPressed="ResizeGrip_Pressed" />
+                <Border Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Background="Transparent" Cursor="BottomRightCorner" Tag="SouthEast"
+                        PointerPressed="ResizeGrip_Pressed" />
+            </Grid>
 
             <ItemsControl x:Name="ToastHost"
                           Grid.Column="1"

@@ -6,31 +6,50 @@
              x:Class="LuaToolsGui.Views.DownloadView"
              xmlns:views="clr-namespace:LuaToolsGui.Views"
              x:DataType="vm:DownloadViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.featured">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="Button.featured:pointerover">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.result">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+        <Style Selector="Button.result:pointerover">
+            <Setter Property="Background" Value="#14FFFFFF" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid>
         <ScrollViewer>
-            <StackPanel MaxWidth="820" Margin="8,16,16,24" HorizontalAlignment="Left" Spacing="12">
+            <StackPanel MaxWidth="670" Margin="24,30,24,24">
 
-                <StackPanel>
-                    <TextBlock Classes="page-title" Text="{x:Static res:Strings.Add_Title}" />
-                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Add_Subtitle}" />
-                </StackPanel>
+                <TextBlock Classes="page-title" Text="{x:Static res:Strings.Add_Title}" />
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Add_Subtitle}" />
 
-                <Grid ColumnDefinitions="*,Auto,Auto">
-                    <TextBox Watermark="{x:Static res:Strings.Add_SearchPlaceholder}"
+                <Grid Margin="0,16,0,0">
+                    <TextBox Classes="search" MinHeight="38"
+                             Watermark="{x:Static res:Strings.Add_SearchPlaceholder}"
                              Text="{Binding SearchText, Mode=TwoWay}" />
-                    <Button Grid.Column="1" Margin="8,0,0,0" Content="{x:Static res:Strings.Add_Fetch}"
-                            Command="{Binding FetchCommand}" IsEnabled="{Binding !IsChecking}" />
-                    <CheckBox Grid.Column="2" Margin="12,0,0,0" Content="{x:Static res:Strings.Add_FastFetch}"
-                              IsChecked="{Binding FastFetch}" ToolTip.Tip="{x:Static res:Strings.Add_FastFetch_Hint}" />
+                    <PathIcon Classes="search" Data="{StaticResource Search}" />
                 </Grid>
 
-                <!-- Search results -->
-                <Border Classes="card" Padding="6" IsVisible="{Binding IsResultsOpen}">
+                <!-- Live search hits -->
+                <Border Classes="card" Padding="6" Margin="0,10,0,0" IsVisible="{Binding IsResultsOpen}">
                     <ItemsControl ItemsSource="{Binding SearchResults}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                        Background="Transparent"
+                                <Button Classes="result"
                                         Command="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).SelectResultCommand}"
                                         CommandParameter="{Binding}">
                                     <StackPanel Orientation="Horizontal" Spacing="10">
@@ -46,94 +65,141 @@
                     </ItemsControl>
                 </Border>
 
-                <!-- Featured strips -->
-                <StackPanel Spacing="8" IsVisible="{Binding ShowFeatured}">
-                    <StackPanel Spacing="6" IsVisible="{Binding HasTopSellers}">
-                        <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_Featured_TopSellers}" />
-                        <ItemsControl ItemsSource="{Binding TopSellers}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Margin="0,0,10,10" Padding="0" Background="Transparent"
-                                            Tag="{Binding}" Click="Featured_Click">
-                                        <Border Classes="tile" Width="170" Padding="0">
-                                            <StackPanel>
-                                                <Image Height="64" Stretch="UniformToFill"
-                                                       Source="{Binding Image, Converter={StaticResource UrlImage}}" />
-                                                <TextBlock Margin="8,6,8,8" FontSize="12"
-                                                           Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <!-- Selected game: big capsule, then FastFetch + Fetch. Content-driven so the block's
+                     bindings only exist while Details does (a plain StackPanel logged a null-path warning
+                     on every load before a game was picked). -->
+                <StackPanel Margin="0,16,0,0" IsVisible="{Binding HasDetails}">
+                    <ContentControl Content="{Binding Details}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                                <StackPanel Spacing="14">
+                                    <Border Background="#0DFFFFFF" BorderBrush="#0BFFFFFF" BorderThickness="1"
+                                            CornerRadius="12" ClipToBounds="True">
+                                        <StackPanel>
+                                            <Border Height="228" Background="#11FFFFFF" ClipToBounds="True">
+                                                <Image Stretch="UniformToFill"
+                                                       Source="{Binding HeaderImage, Converter={StaticResource UrlImage}}" />
+                                            </Border>
+                                            <StackPanel Margin="14,10,14,14" Spacing="2">
+                                                <TextBlock FontSize="15" FontWeight="Bold" TextTrimming="None"
+                                                           Text="{Binding Name}" />
+                                                <TextBlock Classes="muted"
+                                                           Text="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).HeaderMeta}" />
+                                                <TextBlock Classes="tiny"
+                                                           Text="{Binding ReleaseDate, StringFormat='Released {0}'}"
+                                                           IsVisible="{Binding ReleaseDate, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                             </StackPanel>
-                                        </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock FontSize="13" FontWeight="SemiBold"
+                                                       Text="{x:Static res:Strings.Add_FastFetch}" />
+                                            <TextBlock Classes="tiny" TextWrapping="Wrap"
+                                                       Text="{x:Static res:Strings.Add_FastFetch_Hint}" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                      IsChecked="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).FastFetch, Mode=TwoWay}"
+                                                      ToolTip.Tip="{x:Static res:Strings.Add_FastFetch_Hint}" />
+                                    </Grid>
+
+                                    <Button Classes="accent" HorizontalAlignment="Stretch" MinHeight="36"
+                                            HorizontalContentAlignment="Center"
+                                            Command="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).FetchCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <PathIcon Data="{StaticResource Downloads}" Width="14" Height="14"
+                                                      VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Static res:Strings.Add_Fetch}" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </StackPanel>
+
+                <!-- Featured strips (only while the page is idle) -->
+                <StackPanel Spacing="20" Margin="0,20,0,0" IsVisible="{Binding ShowFeatured}">
+                    <StackPanel Spacing="9" IsVisible="{Binding HasTopSellers}">
+                        <TextBlock FontSize="13" FontWeight="SemiBold"
+                                   Text="{x:Static res:Strings.Add_Featured_TopSellers}" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding TopSellers}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Classes="featured" Tag="{Binding}" Click="Featured_Click">
+                                            <Border Classes="tile" Width="196" Padding="0" CornerRadius="10"
+                                                    ClipToBounds="True">
+                                                <StackPanel>
+                                                    <Border Height="110" Background="#11FFFFFF" ClipToBounds="True">
+                                                        <Image Stretch="UniformToFill"
+                                                               Source="{Binding Image, Converter={StaticResource UrlImage}}" />
+                                                    </Border>
+                                                    <TextBlock Margin="10,7,10,9" FontSize="12.5" MaxHeight="32"
+                                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                               Text="{Binding Name}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </StackPanel>
 
-                    <StackPanel Spacing="6" IsVisible="{Binding HasNewReleases}">
-                        <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_Featured_NewReleases}" />
-                        <ItemsControl ItemsSource="{Binding NewReleases}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Margin="0,0,10,10" Padding="0" Background="Transparent"
-                                            Tag="{Binding}" Click="Featured_Click">
-                                        <Border Classes="tile" Width="170" Padding="0">
-                                            <StackPanel>
-                                                <Image Height="64" Stretch="UniformToFill"
-                                                       Source="{Binding Image, Converter={StaticResource UrlImage}}" />
-                                                <TextBlock Margin="8,6,8,8" FontSize="12"
-                                                           Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </Border>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                    <StackPanel Spacing="9" IsVisible="{Binding HasNewReleases}">
+                        <TextBlock FontSize="13" FontWeight="SemiBold"
+                                   Text="{x:Static res:Strings.Add_Featured_NewReleases}" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding NewReleases}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Classes="featured" Tag="{Binding}" Click="Featured_Click">
+                                            <Border Classes="tile" Width="196" Padding="0" CornerRadius="10"
+                                                    ClipToBounds="True">
+                                                <StackPanel>
+                                                    <Border Height="110" Background="#11FFFFFF" ClipToBounds="True">
+                                                        <Image Stretch="UniformToFill"
+                                                               Source="{Binding Image, Converter={StaticResource UrlImage}}" />
+                                                    </Border>
+                                                    <TextBlock Margin="10,7,10,9" FontSize="12.5" MaxHeight="32"
+                                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                               Text="{Binding Name}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </StackPanel>
                 </StackPanel>
 
                 <!-- Drag-and-drop install -->
+                <TextBlock Margin="0,20,0,8" FontSize="13" FontWeight="SemiBold"
+                           Text="{x:Static res:Strings.Add_AlreadyHaveFiles}" />
                 <views:DropZone DataContext="{Binding Drop}" />
 
-                <!-- Selected game -->
-                <StackPanel Spacing="10" IsVisible="{Binding HasDetails}">
-                    <ContentControl Content="{Binding Details}">
-                        <ContentControl.ContentTemplate>
-                            <DataTemplate>
-                                <Border Classes="card">
-                                    <Grid ColumnDefinitions="220,*">
-                                        <Border CornerRadius="8" ClipToBounds="True" Background="#11ffffff" Height="103">
-                                            <Image Source="{Binding HeaderImage, Converter={StaticResource UrlImage}}"
-                                                   Stretch="UniformToFill" />
-                                        </Border>
-                                        <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="4">
-                                            <TextBlock FontSize="18" FontWeight="Bold" Text="{Binding Name}"
-                                                       TextWrapping="Wrap" />
-                                            <TextBlock Classes="tiny" Text="{Binding AppId}" />
-                                            <TextBlock Classes="muted" TextWrapping="Wrap"
-                                                       Text="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).GenresText}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ContentControl.ContentTemplate>
-                    </ContentControl>
+                <!-- Where to fetch from, DLC helper and install result -->
+                <StackPanel Spacing="10" Margin="0,14,0,0" IsVisible="{Binding HasDetails}">
 
                     <!-- DLC. Content-driven so the card's bindings only exist while DlcInfo does;
                          a plain Border bound to DlcInfo.* logged a null-path warning on every selection. -->
                     <ContentControl Content="{Binding DlcInfo}">
                         <ContentControl.ContentTemplate>
                             <DataTemplate>
-                                <Border Classes="card" Padding="12">
+                                <Border Classes="card" Padding="14">
                                     <StackPanel Spacing="6">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <StackPanel>
@@ -176,7 +242,7 @@
                                                 <TextBlock Text="{Binding DisplayName}"
                                                            TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" />
-                                                <Border Grid.Column="1" Margin="8,0" CornerRadius="5"
+                                                <Border Grid.Column="1" Margin="8,0" CornerRadius="6"
                                                         Background="#1b2430" Padding="6,1"
                                                         IsVisible="{Binding ShowStatus}">
                                                     <TextBlock FontSize="10.5" Text="{Binding StatusLabel}" />
@@ -198,7 +264,7 @@
                     </Border>
 
                     <!-- Install status -->
-                    <Border Classes="card" IsVisible="{Binding HasInstallResult}" Padding="12">
+                    <Border Classes="card" IsVisible="{Binding HasInstallResult}" Padding="14">
                         <StackPanel Spacing="6">
                             <TextBlock Text="{Binding InstallStatus}" TextWrapping="Wrap" />
                             <Button HorizontalAlignment="Left" Content="{x:Static res:Strings.Add_Reveal}"

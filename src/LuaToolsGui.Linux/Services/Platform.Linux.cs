@@ -247,11 +247,13 @@ public static partial class Platform
                 ".local", "share", "applications");
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, $"luatools-url.desktop");
+            // Same runtime bootstrap as the menu entry: a browser launch inherits no DOTNET_ROOT.
+            string prefix = DesktopEntryService.RuntimeEnvironmentPrefix();
             File.WriteAllText(file, $"""
                 [Desktop Entry]
                 Type=Application
                 Name=LuaTools URL handler
-                Exec="{exePath}" %u
+                Exec={prefix}"{exePath}" %u
                 Terminal=false
                 NoDisplay=true
                 MimeType=x-scheme-handler/{scheme};
