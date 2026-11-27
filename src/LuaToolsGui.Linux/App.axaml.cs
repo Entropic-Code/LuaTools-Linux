@@ -60,6 +60,8 @@ public partial class App : Application
                     services.AddSingleton<GameInstallService>();
                     // License injection on Linux goes through SLSsteam's config (the LD_AUDIT loader).
                     services.AddSingleton<SlsSteamService>();
+                    // Depot keys in Steam's own config.vdf, so Steam's downloads/repairs can decrypt.
+                    services.AddSingleton<SteamConfigVdfService>();
                     services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                     services.AddSingleton<AuthService>();
                     services.AddSingleton<LuaToolsApiClient>();

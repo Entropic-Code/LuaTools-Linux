@@ -22,7 +22,8 @@ public sealed partial class GameInstallService(
     SteamAppListCache appList,
     SteamDepotInfo depotInfo,
     LuaToolsApiClient api,
-    SlsSteamService sls)
+    SlsSteamService sls,
+    SteamConfigVdfService vdf)
 {
     public sealed record Result(bool Ok, string? Error, string? InstallDir, int DepotCount, long Bytes);
 
@@ -84,9 +85,12 @@ public sealed partial class GameInstallService(
         string outDir = Path.Combine(steamRoot, "steamapps", "common", installDirName);
         Directory.CreateDirectory(outDir);
 
-        string keysFile = DepotDownloaderService.WriteKeysFile(
-            depots.Where(d => d.Key is { Length: > 0 } && selections.Any(s => s.DepotId == d.Id))
-                  .ToDictionary(d => d.Id, d => d.Key!));
+        var keyMap = depots.Where(d => d.Key is { Length: > 0 } && selections.Any(s => s.DepotId == d.Id))
+                           .ToDictionary(d => d.Id, d => d.Key!);
+        string keysFile = DepotDownloaderService.WriteKeysFile(keyMap);
+
+        // Also hand them to Steam itself, so its own install/reinstall of this app can decrypt.
+        vdf.WriteDepotKeys(keyMap);
 
         long bytes = 0;
         int done = 0;

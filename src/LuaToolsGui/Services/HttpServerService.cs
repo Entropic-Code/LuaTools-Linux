@@ -578,7 +578,12 @@ public class HttpServerService : IHostedService
 
     private (int, string) HandleRestartSteam()
     {
-        var ok = _steam.RestartSteam();
+        // Depot keys live in config.vdf, which Steam only reads at start and rewrites on exit — so they must
+        // be written in the gap between stop and start, where nothing can clobber them. Without them Steam
+        // can list and download an injected app but not decrypt it ("Missing decryption key", state 0x40a).
+        _steam.StopSteam();
+        if (!Platform.IsWindows) _services.GetRequiredService<SteamConfigVdfService>().WriteKeysForInstalledLuas();
+        var ok = _steam.StartSteam();
         return (200, Json(ok
             ? new { success = true, error = (string?)null }
             : new { success = false, error = (string?)"Failed to restart Steam" }));
