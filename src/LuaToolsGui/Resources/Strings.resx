@@ -162,17 +162,23 @@
   <data name="Sls_Banner_Body" xml:space="preserve"><value>Linux needs SLSsteam so Steam treats games you add as owned. Without it, luas land in LuaTools but never appear in Steam's library.</value></data>
   <data name="Sls_Banner_Install" xml:space="preserve"><value>Install SLSsteam</value></data>
   <data name="Sls_Banner_Installing" xml:space="preserve"><value>Installing…</value></data>
+  <data name="Sls_RestartBanner_Title" xml:space="preserve"><value>Steam needs a restart</value></data>
+  <data name="Sls_RestartBanner_Body" xml:space="preserve"><value>Steam is running without SLSsteam, so added games won't show as owned (no licenses). Restart Steam from LuaTools to load the shim.</value></data>
+  <data name="Sls_RestartBanner_Button" xml:space="preserve"><value>Restart Steam</value></data>
   <data name="Sls_Mode_Title" xml:space="preserve"><value>SLSsteam</value></data>
   <data name="Sls_Mode_Subtitle" xml:space="preserve"><value>The Linux license shim (LD_AUDIT). Installs AceSLS/SLSsteam, wraps Steam so it loads the shim, and writes a default config.</value></data>
   <data name="Sls_Status_NotInstalled" xml:space="preserve"><value>Not installed — Steam won't show added games as owned</value></data>
   <data name="Sls_Status_Installed" xml:space="preserve"><value>Installed — restart Steam from LuaTools after adding games</value></data>
+  <data name="Sls_Status_NotLoaded" xml:space="preserve"><value>Installed, but Steam is running without the shim — restart Steam from LuaTools</value></data>
   <data name="Sls_Toast_Title" xml:space="preserve"><value>SLSsteam</value></data>
   <data name="Sls_Toast_Installed" xml:space="preserve"><value>Installed. Restart Steam from LuaTools so it loads the shim.</value></data>
   <data name="Sls_Toast_Failed" xml:space="preserve"><value>Install failed: {0}</value></data>
+  <data name="Sls_Toast_NeedsRestart" xml:space="preserve"><value>Licensed in config, but Steam is running without SLSsteam — use Restart Steam in LuaTools so ownership appears.</value></data>
   <data name="Sls_Onboarding_Title" xml:space="preserve"><value>Install SLSsteam?</value></data>
   <data name="Sls_Onboarding_Detail" xml:space="preserve"><value>Required on Linux so Steam lists games you add. Downloads AceSLS/SLSsteam and sets it up.</value></data>
   <data name="Home_SlsReady" xml:space="preserve"><value>SLSsteam · ready</value></data>
   <data name="Home_SlsMissing" xml:space="preserve"><value>SLSsteam · not installed</value></data>
+  <data name="Home_SlsNotLoaded" xml:space="preserve"><value>SLSsteam · Steam needs restart</value></data>
 
   <!-- ── Mode ── -->
   <data name="Mode_Title" xml:space="preserve"><value>Mode</value></data>

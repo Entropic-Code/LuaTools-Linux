@@ -147,11 +147,23 @@ public class SteamService(SettingsService settings)
             var psi = new ProcessStartInfo(exe) { UseShellExecute = true };
             if (!Platform.IsWindows)
             {
-                // Need UseShellExecute=false to pass env / args. steam.sh forwards both to the client.
+                // Need UseShellExecute=false to pass env / args.
                 psi.UseShellExecute = false;
 
+                // Prefer the 64-bit SteamRT client. steam.sh can still fall into the old ubuntu12_32
+                // bootstrap; those 32-bit helpers inherit LD_AUDIT and spam
+                // "wrong ELF class: ELFCLASS64" because modern SLSsteam is 64-bit only.
+                string rt64 = Path.Combine(path, "steamrt64", "steam");
+                if (File.Exists(rt64))
+                {
+                    psi.FileName = rt64;
+                    psi.WorkingDirectory = Path.GetDirectoryName(rt64);
+                    // Clear the opt-out sentinel and force steamrt64 if steam.sh is used elsewhere.
+                    try { File.Delete(Path.Combine(path, ".steam-disable-steamrt64-client")); } catch { }
+                    psi.Environment["STEAM_FORCE_CLIENT"] = "steamrt64";
+                }
+
                 // SLSsteam: inject LD_AUDIT so Steam launched from LuaTools actually loads the shim.
-                // Desktop wrappers also set this; without it a Restart Steam from here would skip licensing.
                 if (File.Exists(SlsSteamService.SoPath))
                     psi.Environment["LD_AUDIT"] = SlsSteamService.SoPath;
 

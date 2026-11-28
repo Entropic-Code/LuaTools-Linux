@@ -74,6 +74,9 @@ public partial class HomeViewModel : ObservableObject
     /// <summary>Linux only: show the install-SLSsteam banner when the shim isn't ready.</summary>
     [ObservableProperty] private bool _showSlsBanner;
 
+    /// <summary>Linux only: Steam is up without LD_AUDIT — licenses won't inject until restart.</summary>
+    [ObservableProperty] private bool _showSlsRestartBanner;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotInstallingSls))]
     [NotifyPropertyChangedFor(nameof(SlsInstallButtonText))]
@@ -178,6 +181,24 @@ public partial class HomeViewModel : ObservableObject
         }
     }
 
+    /// <summary>Home banner: restart Steam so LD_AUDIT/SLSsteam actually loads into the client.</summary>
+    [RelayCommand]
+    private async Task RestartSteamForSls()
+    {
+        if (Platform.IsWindows) return;
+        if (!await Platform.ConfirmAsync(
+                Resources.Strings.Manage_RestartSteam_Title,
+                Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
+            return;
+
+        bool ok = await Task.Run(() => _steam.RestartSteam());
+        if (!ok)
+            _toast.Show(Resources.Strings.Manage_RestartSteam_Title,
+                Resources.Strings.Manage_RestartSteam_Failed, error: true);
+        RefreshSls();
+        RefreshMode();
+    }
+
     /// <summary>Populate the "Plugin Status" dashboard tile from the same source the Plugin page uses.</summary>
     private async Task RefreshPluginStatusAsync()
     {
@@ -201,9 +222,9 @@ public partial class HomeViewModel : ObservableObject
     {
         if (!Platform.IsWindows)
         {
-            ModeStatus = _sls.IsAvailable
-                ? Resources.Strings.Home_SlsReady
-                : Resources.Strings.Home_SlsMissing;
+            ModeStatus = !_sls.IsAvailable ? Resources.Strings.Home_SlsMissing
+                : SlsSteamService.NeedsSteamRestartForLicenses ? Resources.Strings.Home_SlsNotLoaded
+                : Resources.Strings.Home_SlsReady;
             return;
         }
 
@@ -214,10 +235,23 @@ public partial class HomeViewModel : ObservableObject
 
     private void RefreshSls()
     {
+        if (Platform.IsWindows)
+        {
+            ShowSlsBanner = false;
+            ShowSlsRestartBanner = false;
+            return;
+        }
+
         // A hand-placed .so without config still counts once we write the default yaml.
-        if (!Platform.IsWindows && _sls.IsLibraryInstalled && !_sls.IsAvailable)
+        if (_sls.IsLibraryInstalled && !_sls.IsAvailable)
             _sls.EnsureDefaultConfig();
-        ShowSlsBanner = !Platform.IsWindows && !_sls.IsAvailable;
+
+        // Keep desktop/PATH wrappers current (Debian Exec=sh -c 'steam' never matched the old rewrite).
+        if (_sls.IsLibraryInstalled)
+            try { SlsSteamInstallerService.EnsureSteamWrappers(); } catch { /* best effort */ }
+
+        ShowSlsBanner = !_sls.IsAvailable;
+        ShowSlsRestartBanner = _sls.IsAvailable && SlsSteamService.NeedsSteamRestartForLicenses;
     }
 
     private void RefreshSteam()

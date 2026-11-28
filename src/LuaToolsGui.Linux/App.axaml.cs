@@ -245,6 +245,7 @@ public partial class App : Application
         var installer = Services.GetRequiredService<LuaInstaller>();
         var appInfo = Services.GetRequiredService<SteamAppInfoCache>();
         var slsMissingWarned = false;
+        var slsRestartWarned = false;
         async Task RefreshInstalledAsync(long appId)
         {
             _ = manage.LoadAsync();
@@ -272,6 +273,11 @@ public partial class App : Application
             var (ok, error) = sls.AddApp(appId);
             if (!ok)
                 toast.Show("LuaTools", $"Licensing {appId} with SLSsteam failed: {error}", error: true);
+            else if (!slsRestartWarned && SlsSteamService.NeedsSteamRestartForLicenses)
+            {
+                slsRestartWarned = true;
+                toast.Show(Res.Sls_Toast_Title, Res.Sls_Toast_NeedsRestart, error: true);
+            }
         }
         // Fires from whichever thread finished the install (plugin backend included) → marshal to UI.
         installer.Installed += appId => Platform.Post(() => _ = RefreshInstalledAsync(appId));

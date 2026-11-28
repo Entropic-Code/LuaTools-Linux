@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace LuaToolsGui.Services;
@@ -57,22 +59,137 @@ public sealed partial class SlsSteamService
     /// <summary>Ready to license apps: shared library + config both present.</summary>
     public bool IsAvailable => IsLibraryInstalled && ConfigPath is not null;
 
-    /// <summary>Write a minimal config.yaml if one is missing, so AdditionalApps edits have somewhere to go.</summary>
+    /// <summary>
+    /// True when a running Steam client has our <c>LD_AUDIT</c> shim in its environment (or mapped).
+    /// False when Steam is up without the shim — config writes do nothing until Steam is restarted
+    /// with <c>LD_AUDIT</c> (LuaTools → Restart Steam). False also when Steam isn't running.
+    /// </summary>
+    public static bool IsLoadedInRunningSteam()
+    {
+        if (Platform.IsWindows) return false;
+        if (!File.Exists(SoPath)) return false;
+
+        var procs = Process.GetProcessesByName("steam");
+        try
+        {
+            foreach (var proc in procs)
+            {
+                try
+                {
+                    string environPath = $"/proc/{proc.Id}/environ";
+                    if (File.Exists(environPath))
+                    {
+                        // /proc/*/environ is NUL-separated KEY=VALUE entries.
+                        string environ = File.ReadAllText(environPath, Encoding.UTF8);
+                        foreach (string entry in environ.Split('\0'))
+                        {
+                            if (!entry.StartsWith("LD_AUDIT=", StringComparison.Ordinal)) continue;
+                            string value = entry["LD_AUDIT=".Length..];
+                            if (value.Split(':').Any(p =>
+                                    p.Contains("SLSsteam", StringComparison.OrdinalIgnoreCase)
+                                    || p.Contains("slsteam", StringComparison.OrdinalIgnoreCase)))
+                                return true;
+                        }
+                    }
+
+                    // Fallback: the .so may still be mapped even if environ is unreadable.
+                    string mapsPath = $"/proc/{proc.Id}/maps";
+                    if (File.Exists(mapsPath))
+                    {
+                        foreach (string line in File.ReadLines(mapsPath))
+                        {
+                            if (line.Contains("SLSsteam", StringComparison.OrdinalIgnoreCase)
+                                || line.Contains("slsteam", StringComparison.OrdinalIgnoreCase))
+                                return true;
+                        }
+                    }
+                }
+                catch { /* access denied / race: try the next steam pid */ }
+            }
+
+            return false;
+        }
+        finally
+        {
+            foreach (var p in procs) p.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Steam is running but the license shim is not loaded — games stay unowned until a restart
+    /// that injects <c>LD_AUDIT</c>.
+    /// </summary>
+    public static bool NeedsSteamRestartForLicenses =>
+        !Platform.IsWindows
+        && File.Exists(SoPath)
+        && SteamService.IsSteamRunning()
+        && !IsLoadedInRunningSteam();
+
+    /// <summary>
+    /// Ensure <c>config.yaml</c> is the full AceSLS template (not our old stub). Preserves any
+    /// <c>AdditionalApps</c> already licensed. Sets <c>NotifyInit: no</c> so Steam start isn't noisy.
+    /// </summary>
     public void EnsureDefaultConfig()
     {
         string path = ConfigFilePath;
-        if (File.Exists(path)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+        string? existing = File.Exists(path) ? File.ReadAllText(path) : null;
+        bool needsFull = existing is null
+            || existing.Contains("Written by LuaTools", StringComparison.Ordinal)
+            || !existing.Contains("DisableFamilyShareLock:", StringComparison.Ordinal)
+            || !existing.Contains("MaxSchemaTries:", StringComparison.Ordinal);
+        if (!needsFull) return;
+
+        var apps = existing is null
+            ? []
+            : AppIdEntry().Matches(existing)
+                .Select(m => m.Groups[1].Value)
+                .Distinct()
+                .ToList();
+
+        string appsBlock = apps.Count == 0
+            ? ""
+            : string.Concat(apps.Select(id => $"\n  - {id}"));
+
+        // Official AceSLS res/config.yaml, with NotifyInit off and AdditionalApps preserved.
         File.WriteAllText(path,
-            """
-            # Written by LuaTools. AdditionalApps is the list SLSsteam injects licences for.
+            $$"""
+            # AceSLS/SLSsteam config (managed by LuaTools). AdditionalApps is what gets licensed.
+
+            DisableFamilyShareLock: no
+            UseWhitelist: no
             AppIds:
-
-            AdditionalApps:
-
+            AdditionalApps:{{appsBlock}}
+            DlcData:
+            AppTokens:
+            CDKeys:
+            FakeOffline:
+            FakeAppIds:
+            ManifestIds:
+            DepotBlacklist:
+            IdleStatus:
+              AppId: 0
+              Title: ""
+            GameTitles:
+            SubscriptionTimestamps:
+            DenuvoGames:
+            SteamIdOverride:
+            MaxSchemaTries: 10
+            LaunchOptions:
+            SafeMode: no
+            WarnHashMissmatch: no
+            NotifyInit: no
+            API: no
+            Plugins: no
             DisableCloud: yes
             DisableUpdates: yes
-            NotifyInit: yes
+            FakeName: ""
+            FakeEmail: ""
+            FakeWalletBalance: 0
+            LogLevels: 0xff
+            DumpClientInterfaces: no
+            ExtendedLogging: no
             """);
     }
 

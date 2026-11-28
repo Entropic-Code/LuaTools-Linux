@@ -124,10 +124,13 @@ public partial class ModeViewModel : ObservableObject
     {
         if (_sls.IsLibraryInstalled && !_sls.IsAvailable)
             _sls.EnsureDefaultConfig();
+        if (_sls.IsLibraryInstalled)
+            try { SlsSteamInstallerService.EnsureSteamWrappers(); } catch { /* best effort */ }
+
         SlsInstalled = _sls.IsAvailable;
-        SlsStatusText = SlsInstalled
-            ? Resources.Strings.Sls_Status_Installed
-            : Resources.Strings.Sls_Status_NotInstalled;
+        SlsStatusText = !SlsInstalled ? Resources.Strings.Sls_Status_NotInstalled
+            : SlsSteamService.NeedsSteamRestartForLicenses ? Resources.Strings.Sls_Status_NotLoaded
+            : Resources.Strings.Sls_Status_Installed;
         SlsButtonText = SlsInstalled
             ? Resources.Strings.Mode_Btn_Reinstall
             : Resources.Strings.Sls_Banner_Install;

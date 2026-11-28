@@ -423,6 +423,13 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     /// <summary>Called by the view as a game row scrolls into view. Resolves its cover (cached after).</summary>
     public void ResolveGame(LuaTileViewModel game) => _ = game.EnsureResolvedAsync(_appInfo, _covers);
 
+    /// <summary>Warm covers for the visible page. Linux has no WPF scroll-into-view hook, so without
+    /// this every Tools-list banner stayed blank (Manage already does the same in OnPageSliced).</summary>
+    protected override void OnPageSliced(IReadOnlyList<LuaTileViewModel> slice)
+    {
+        foreach (var game in slice) _ = game.EnsureResolvedAsync(_appInfo, _covers);
+    }
+
     /// <summary>Set by App. The reverse of Manage's "Manage Build": open this game on the Manage page.</summary>
     public Action<long>? NavigateToManage { get; set; }
 

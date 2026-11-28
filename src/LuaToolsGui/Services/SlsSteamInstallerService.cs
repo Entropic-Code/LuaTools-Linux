@@ -54,7 +54,10 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
                 return new Result(false, "The SLSsteam archive did not contain bin/SLSsteam.so.");
 
             InstallFiles(binDir);
-            InstallSteamWrappers();
+            // Prefer the archive's official config template when present; EnsureDefaultConfig then
+            // upgrades stubs, turns NotifyInit off, and keeps any AdditionalApps already licensed.
+            EnsureSteamWrappers();
+            // Writes/upgrades ~/.config/SLSsteam/config.yaml to the full AceSLS template.
             sls.EnsureDefaultConfig();
             return new Result(true, null);
         }
@@ -161,13 +164,25 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         }
     }
 
-    /// <summary>Mirror setup.sh's steam / steam-native desktop wrappers so menu launches get LD_AUDIT.</summary>
-    private static void InstallSteamWrappers()
+    /// <summary>
+    /// Mirror setup.sh's steam wrappers, but force the 64-bit SteamRT client. Modern SLSsteam is
+    /// 64-bit only; letting steam.sh fall into ubuntu12_32 helpers with LD_AUDIT set produces the
+    /// "wrong ELF class: ELFCLASS64" spam.
+    /// </summary>
+    /// <remarks>
+    /// Safe to call repeatedly (e.g. on Home load) so an existing install picks up fixed wrappers.
+    /// Debian's steam.desktop uses <c>Exec=sh -c '… steam %U'</c>, not an absolute path — the old
+    /// <c>Exec=/</c> rewrite never matched, so menu launches never got <c>LD_AUDIT</c>. We now
+    /// prefix any Exec= with <c>env …</c>, and also drop a <c>~/.local/bin/steam</c> shim so the
+    /// bare <c>steam</c> inside that shell line resolves to a wrapped binary (PATH already prefers
+    /// ~/.local/bin on most desktops).
+    /// </remarks>
+    public static void EnsureSteamWrappers()
     {
         string so = SlsSteamService.SoPath;
         if (!File.Exists(so)) return;
 
-        string audit = $"LD_AUDIT=\"{so}\"";
+        string envPrefix = $"STEAM_FORCE_CLIENT=steamrt64 LD_AUDIT=\"{so}\"";
         string apps = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "applications");
         Directory.CreateDirectory(apps);
@@ -178,26 +193,74 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             if (!File.Exists(system)) continue;
             string dest = Path.Combine(apps, name);
             string text = File.ReadAllText(system);
-            text = Regex.Replace(text, @"(?m)^Exec=/", $"Exec=env {audit} /");
+            // Strip a prior LuaTools/AceSLS env prefix so re-runs stay idempotent.
+            text = Regex.Replace(text,
+                @"(?m)^Exec=(?:env\s+(?:STEAM_FORCE_CLIENT=\S+\s+)?LD_AUDIT=\S+\s+)+",
+                "Exec=");
+            text = Regex.Replace(text, @"(?m)^Exec=", $"Exec=env {envPrefix} ");
             File.WriteAllText(dest, text);
         }
 
-        // PATH wrappers (best-effort): ~/.local/share/SLSsteam/path/steam
         string wrapDir = Path.Combine(SlsSteamService.LibraryDir, "path");
         Directory.CreateDirectory(wrapDir);
+
+        // ~/.local/bin is usually first on PATH; without a shim there, Debian's
+        // Exec=sh -c '… steam %U' still hits /usr/games/steam with no LD_AUDIT.
+        string localBin = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin");
+        Directory.CreateDirectory(localBin);
+
         foreach (string exe in new[] { "steam", "steam-runtime", "steam-native" })
         {
-            string? real = Which(exe);
+            string? real = ResolveRealSteam(exe, wrapDir, localBin);
             if (real is null) continue;
-            if (Path.GetDirectoryName(real) == wrapDir) continue;
-            string wrapper = Path.Combine(wrapDir, exe);
-            File.WriteAllText(wrapper, $"#!/bin/sh\n{audit} \"{real}\" \"$@\"\n", new UTF8Encoding(false));
-            try
-            {
-                var mode = File.GetUnixFileMode(wrapper);
-                File.SetUnixFileMode(wrapper, mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
-            }
-            catch { /* chmod best effort */ }
+
+            string script =
+                $"#!/bin/sh\nexport STEAM_FORCE_CLIENT=steamrt64\nexport LD_AUDIT=\"{so}\"\nexec \"{real}\" \"$@\"\n";
+
+            WriteWrapper(Path.Combine(wrapDir, exe), script);
+            WriteWrapper(Path.Combine(localBin, exe), script);
         }
+    }
+
+    /// <summary>Locate the real Steam binary, skipping our own wrapper directories so we don't recurse.</summary>
+    private static string? ResolveRealSteam(string exe, params string[] skipDirs)
+    {
+        // Prefer well-known absolute locations so Which() can't return a wrapper we just wrote.
+        foreach (string candidate in new[]
+                 {
+                     $"/usr/games/{exe}",
+                     $"/usr/bin/{exe}",
+                     $"/usr/local/bin/{exe}",
+                 })
+        {
+            if (File.Exists(candidate) && !IsUnder(candidate, skipDirs)) return candidate;
+        }
+
+        string? which = Which(exe);
+        if (which is null || IsUnder(which, skipDirs)) return null;
+        return which;
+    }
+
+    private static bool IsUnder(string path, string[] dirs)
+    {
+        string full = Path.GetFullPath(path);
+        string? dir = Path.GetDirectoryName(full);
+        if (dir is null) return false;
+        return dirs.Any(d => string.Equals(
+            Path.GetFullPath(d).TrimEnd(Path.DirectorySeparatorChar),
+            dir.TrimEnd(Path.DirectorySeparatorChar),
+            StringComparison.Ordinal));
+    }
+
+    private static void WriteWrapper(string path, string script)
+    {
+        File.WriteAllText(path, script, new UTF8Encoding(false));
+        try
+        {
+            var mode = File.GetUnixFileMode(path);
+            File.SetUnixFileMode(path, mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+        }
+        catch { /* chmod best effort */ }
     }
 }
