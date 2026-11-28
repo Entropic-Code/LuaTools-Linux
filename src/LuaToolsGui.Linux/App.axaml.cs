@@ -103,6 +103,7 @@ public partial class App : Application
                 services.AddSingleton<GameInstallService>();
                 // License injection on Linux goes through SLSsteam's config (the LD_AUDIT loader).
                 services.AddSingleton<SlsSteamService>();
+                services.AddSingleton<SlsSteamInstallerService>();
                 // Depot keys in Steam's own config.vdf, so Steam's downloads/repairs can decrypt.
                 services.AddSingleton<SteamConfigVdfService>();
                 // The moon loader persists appinfo with an atomic swap, which an encrypted $HOME refuses —
@@ -243,6 +244,7 @@ public partial class App : Application
 
         var installer = Services.GetRequiredService<LuaInstaller>();
         var appInfo = Services.GetRequiredService<SteamAppInfoCache>();
+        var slsMissingWarned = false;
         async Task RefreshInstalledAsync(long appId)
         {
             _ = manage.LoadAsync();
@@ -250,6 +252,26 @@ public partial class App : Application
             await home.RefreshLibraryAsync();
             if (await appInfo.EnsureFullDetailsAsync(appId))
                 await home.RefreshLibraryAsync();
+
+            // On Linux the lua alone does not make Steam list the game: SLSsteam must license it, and
+            // LuaMountService then downloads content. Without SLSsteam the add still lands in LuaTools'
+            // Manage/Home list, but Steam's library stays empty — say so once instead of looking broken.
+            var sls = Services.GetRequiredService<SlsSteamService>();
+            if (!sls.IsAvailable)
+            {
+                if (!slsMissingWarned)
+                {
+                    slsMissingWarned = true;
+                    toast.Show("LuaTools",
+                        "Added in LuaTools, but SLSsteam isn't installed — Steam won't show it as owned.",
+                        error: true);
+                }
+                return;
+            }
+
+            var (ok, error) = sls.AddApp(appId);
+            if (!ok)
+                toast.Show("LuaTools", $"Licensing {appId} with SLSsteam failed: {error}", error: true);
         }
         // Fires from whichever thread finished the install (plugin backend included) → marshal to UI.
         installer.Installed += appId => Platform.Post(() => _ = RefreshInstalledAsync(appId));

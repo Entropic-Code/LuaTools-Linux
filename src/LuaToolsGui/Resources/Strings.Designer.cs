@@ -119,6 +119,21 @@ public static class Strings
     public static string Home_SignedInAs => Get(nameof(Home_SignedInAs));
     public static string Home_NoModeSelected => Get(nameof(Home_NoModeSelected));
     public static string Home_ModeIs => Get(nameof(Home_ModeIs));
+    public static string Sls_Banner_Title => Get(nameof(Sls_Banner_Title));
+    public static string Sls_Banner_Body => Get(nameof(Sls_Banner_Body));
+    public static string Sls_Banner_Install => Get(nameof(Sls_Banner_Install));
+    public static string Sls_Banner_Installing => Get(nameof(Sls_Banner_Installing));
+    public static string Sls_Mode_Title => Get(nameof(Sls_Mode_Title));
+    public static string Sls_Mode_Subtitle => Get(nameof(Sls_Mode_Subtitle));
+    public static string Sls_Status_NotInstalled => Get(nameof(Sls_Status_NotInstalled));
+    public static string Sls_Status_Installed => Get(nameof(Sls_Status_Installed));
+    public static string Sls_Toast_Title => Get(nameof(Sls_Toast_Title));
+    public static string Sls_Toast_Installed => Get(nameof(Sls_Toast_Installed));
+    public static string Sls_Toast_Failed => Get(nameof(Sls_Toast_Failed));
+    public static string Sls_Onboarding_Title => Get(nameof(Sls_Onboarding_Title));
+    public static string Sls_Onboarding_Detail => Get(nameof(Sls_Onboarding_Detail));
+    public static string Home_SlsReady => Get(nameof(Home_SlsReady));
+    public static string Home_SlsMissing => Get(nameof(Home_SlsMissing));
 
     // ── Mode ──
     public static string Mode_Title => Get(nameof(Mode_Title));

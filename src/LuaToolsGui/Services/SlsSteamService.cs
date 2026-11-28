@@ -13,9 +13,36 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public sealed partial class SlsSteamService
 {
-    /// <summary>SLSsteam's user config, or null when SLSsteam isn't installed (then there is no loader and
+    /// <summary>Where <c>setup.sh</c> drops <c>SLSsteam.so</c> (<c>~/.local/share/SLSsteam</c>).</summary>
+    public static string LibraryDir
+    {
+        get
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string data = Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } d
+                ? d
+                : Path.Combine(home, ".local", "share");
+            return Path.Combine(data, "SLSsteam");
+        }
+    }
+
+    public static string SoPath => Path.Combine(LibraryDir, "SLSsteam.so");
+
+    /// <summary>True when the shared library is on disk (installed), even if config is missing.</summary>
+    public bool IsLibraryInstalled => File.Exists(SoPath);
+
+    /// <summary>SLSsteam's user config, or null when it isn't present (then there is no loader config and
     /// Steam will keep showing PURCHASE no matter what we do).</summary>
     public static string? ConfigPath
+    {
+        get
+        {
+            string path = ConfigFilePath;
+            return File.Exists(path) ? path : null;
+        }
+    }
+
+    private static string ConfigFilePath
     {
         get
         {
@@ -23,12 +50,31 @@ public sealed partial class SlsSteamService
             string xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } c
                 ? c
                 : Path.Combine(home, ".config");
-            string path = Path.Combine(xdg, "SLSsteam", "config.yaml");
-            return File.Exists(path) ? path : null;
+            return Path.Combine(xdg, "SLSsteam", "config.yaml");
         }
     }
 
-    public bool IsAvailable => ConfigPath is not null;
+    /// <summary>Ready to license apps: shared library + config both present.</summary>
+    public bool IsAvailable => IsLibraryInstalled && ConfigPath is not null;
+
+    /// <summary>Write a minimal config.yaml if one is missing, so AdditionalApps edits have somewhere to go.</summary>
+    public void EnsureDefaultConfig()
+    {
+        string path = ConfigFilePath;
+        if (File.Exists(path)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path,
+            """
+            # Written by LuaTools. AdditionalApps is the list SLSsteam injects licences for.
+            AppIds:
+
+            AdditionalApps:
+
+            DisableCloud: yes
+            DisableUpdates: yes
+            NotifyInit: yes
+            """);
+    }
 
     /// <summary>
     /// True when the loaded shim is <c>slsteam-moon</c> rather than vanilla SLSsteam. Moon reads

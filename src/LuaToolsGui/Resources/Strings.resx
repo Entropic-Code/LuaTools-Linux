@@ -125,7 +125,7 @@
   <data name="Settings_DonateKeys" xml:space="preserve"><value>Donate Decryption Keys</value></data>
   <data name="Settings_DonateKeys_Hint" xml:space="preserve"><value>Share spare Steam depot decryption keys to grow the community pool. Only validated keys are sent, never account info or personal data.</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>STARTUP</value></data>
-  <data name="Settings_StartWithWindows" xml:space="preserve"><value>Start with Windows</value></data>
+  <data name="Settings_StartWithWindows" xml:space="preserve"><value>Start with Linux</value></data>
   <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Launch LuaTools automatically when Linux starts.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>System Tray</value></data>
   <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Keep a system tray icon while LuaTools runs. Closing the window hides it instead of quitting; click the icon to restore.</value></data>
@@ -158,6 +158,21 @@
   <data name="Home_SignedInAs" xml:space="preserve"><value>Signed in as {0}</value></data>
   <data name="Home_NoModeSelected" xml:space="preserve"><value>No mode selected</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Mode · {0}</value></data>
+  <data name="Sls_Banner_Title" xml:space="preserve"><value>SLSsteam required</value></data>
+  <data name="Sls_Banner_Body" xml:space="preserve"><value>Linux needs SLSsteam so Steam treats games you add as owned. Without it, luas land in LuaTools but never appear in Steam's library.</value></data>
+  <data name="Sls_Banner_Install" xml:space="preserve"><value>Install SLSsteam</value></data>
+  <data name="Sls_Banner_Installing" xml:space="preserve"><value>Installing…</value></data>
+  <data name="Sls_Mode_Title" xml:space="preserve"><value>SLSsteam</value></data>
+  <data name="Sls_Mode_Subtitle" xml:space="preserve"><value>The Linux license shim (LD_AUDIT). Installs AceSLS/SLSsteam, wraps Steam so it loads the shim, and writes a default config.</value></data>
+  <data name="Sls_Status_NotInstalled" xml:space="preserve"><value>Not installed — Steam won't show added games as owned</value></data>
+  <data name="Sls_Status_Installed" xml:space="preserve"><value>Installed — restart Steam from LuaTools after adding games</value></data>
+  <data name="Sls_Toast_Title" xml:space="preserve"><value>SLSsteam</value></data>
+  <data name="Sls_Toast_Installed" xml:space="preserve"><value>Installed. Restart Steam from LuaTools so it loads the shim.</value></data>
+  <data name="Sls_Toast_Failed" xml:space="preserve"><value>Install failed: {0}</value></data>
+  <data name="Sls_Onboarding_Title" xml:space="preserve"><value>Install SLSsteam?</value></data>
+  <data name="Sls_Onboarding_Detail" xml:space="preserve"><value>Required on Linux so Steam lists games you add. Downloads AceSLS/SLSsteam and sets it up.</value></data>
+  <data name="Home_SlsReady" xml:space="preserve"><value>SLSsteam · ready</value></data>
+  <data name="Home_SlsMissing" xml:space="preserve"><value>SLSsteam · not installed</value></data>
 
   <!-- ── Mode ── -->
   <data name="Mode_Title" xml:space="preserve"><value>Mode</value></data>

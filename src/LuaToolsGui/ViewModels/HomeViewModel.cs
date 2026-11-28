@@ -30,6 +30,8 @@ public partial class HomeViewModel : ObservableObject
     private readonly UnlockerService _unlocker;
     private readonly PluginInstallerService _plugin;
     private readonly ToastService _toast;
+    private readonly SlsSteamService _sls;
+    private readonly SlsSteamInstallerService _slsInstaller;
 
     /// <summary>Drag-and-drop installer shown on the page; refreshes the library after a drop.</summary>
     public DropInstallViewModel Drop { get; }
@@ -66,12 +68,25 @@ public partial class HomeViewModel : ObservableObject
     public bool IsGuest => !IsSignedIn;
     [ObservableProperty] private string _accountStatus = Resources.Strings.Home_BrowsingAsGuest;
 
-    // ── Active unlocker mode ────────────────────────────────────────
+    // ── Active unlocker mode / SLSsteam ─────────────────────────────
     [ObservableProperty] private string _modeStatus = Resources.Strings.Home_NoModeSelected;
+
+    /// <summary>Linux only: show the install-SLSsteam banner when the shim isn't ready.</summary>
+    [ObservableProperty] private bool _showSlsBanner;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NotInstallingSls))]
+    [NotifyPropertyChangedFor(nameof(SlsInstallButtonText))]
+    private bool _isInstallingSls;
+    public bool NotInstallingSls => !IsInstallingSls;
+    public string SlsInstallButtonText => IsInstallingSls
+        ? Resources.Strings.Sls_Banner_Installing
+        : Resources.Strings.Sls_Banner_Install;
 
     public HomeViewModel(SteamService steam, AuthService auth,
         SteamAppListCache appList, SteamAppInfoCache appInfo, CoverCache covers, DropInstallViewModel drop,
-        UnlockerService unlocker, PluginInstallerService plugin, ToastService toast)
+        UnlockerService unlocker, PluginInstallerService plugin, ToastService toast,
+        SlsSteamService sls, SlsSteamInstallerService slsInstaller)
     {
         _steam = steam;
         _auth = auth;
@@ -81,6 +96,8 @@ public partial class HomeViewModel : ObservableObject
         _unlocker = unlocker;
         _plugin = plugin;
         _toast = toast;
+        _sls = sls;
+        _slsInstaller = slsInstaller;
         Drop = drop;
         _auth.AuthStateChanged += RefreshAccount;
         // Library refresh on any install (drag-drop, plugin, Add page, Fixes) is driven by
@@ -131,8 +148,34 @@ public partial class HomeViewModel : ObservableObject
         RefreshSteam();
         RefreshAccount();
         RefreshMode();
+        RefreshSls();
         _ = RefreshPluginStatusAsync(); // fire-and-forget: may hit GitHub, must not delay the page
         await RefreshLibraryAsync();
+    }
+
+    /// <summary>One-click SLSsteam install from the Home banner.</summary>
+    [RelayCommand]
+    private async Task InstallSls()
+    {
+        if (IsInstallingSls || Platform.IsWindows) return;
+        IsInstallingSls = true;
+        try
+        {
+            var (ok, error) = await _slsInstaller.InstallAsync();
+            _toast.Show(Resources.Strings.Sls_Toast_Title, ok
+                ? Resources.Strings.Sls_Toast_Installed
+                : string.Format(Resources.Strings.Sls_Toast_Failed, error ?? ""), error: !ok);
+            if (ok && await Platform.ConfirmAsync(
+                    Resources.Strings.Sls_Toast_Title,
+                    Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
+                await Task.Run(() => _steam.RestartSteam());
+        }
+        finally
+        {
+            IsInstallingSls = false;
+            RefreshSls();
+            RefreshMode();
+        }
     }
 
     /// <summary>Populate the "Plugin Status" dashboard tile from the same source the Plugin page uses.</summary>
@@ -141,7 +184,8 @@ public partial class HomeViewModel : ObservableObject
         try
         {
             var st = await _plugin.GetStatusAsync(force: false);
-            bool installed = st.FrontendInstalled && st.DllInstalled;
+            // Linux has no loader DLL: the frontend alone is a complete install (CDP injects it).
+            bool installed = st.FrontendInstalled && (st.DllInstalled || !Platform.IsWindows);
             ShowPluginInstall = !installed;
             (PluginStatusText, PluginStatusColor) =
                 !installed         ? (Resources.Strings.Plugin_Status_NotInstalled,   "#9ca3af")
@@ -153,10 +197,28 @@ public partial class HomeViewModel : ObservableObject
         catch { /* leave the prior value (e.g. "Checking…") on any failure */ }
     }
 
-    private void RefreshMode() =>
+    private void RefreshMode()
+    {
+        if (!Platform.IsWindows)
+        {
+            ModeStatus = _sls.IsAvailable
+                ? Resources.Strings.Home_SlsReady
+                : Resources.Strings.Home_SlsMissing;
+            return;
+        }
+
         ModeStatus = _unlocker.SelectedModeDisplayName is { } name
             ? string.Format(Resources.Strings.Home_ModeIs, name)
             : Resources.Strings.Home_NoModeSelected;
+    }
+
+    private void RefreshSls()
+    {
+        // A hand-placed .so without config still counts once we write the default yaml.
+        if (!Platform.IsWindows && _sls.IsLibraryInstalled && !_sls.IsAvailable)
+            _sls.EnsureDefaultConfig();
+        ShowSlsBanner = !Platform.IsWindows && !_sls.IsAvailable;
+    }
 
     private void RefreshSteam()
     {

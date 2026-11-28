@@ -145,14 +145,20 @@ public class SteamService(SettingsService settings)
         try
         {
             var psi = new ProcessStartInfo(exe) { UseShellExecute = true };
-            // Linux: CDP is what the store-page plugin injects through, and the only reliable switch is the
-            // launch flag. Added only when the plugin installed its marker, so a plain Steam start stays
-            // plain (no extra localhost debug port). steam.sh forwards arguments to the real client.
-            if (!Platform.IsWindows
-                && File.Exists(Path.Combine(path, ".cef-enable-remote-debugging")))
+            if (!Platform.IsWindows)
             {
+                // Need UseShellExecute=false to pass env / args. steam.sh forwards both to the client.
                 psi.UseShellExecute = false;
-                psi.ArgumentList.Add("-cef-enable-debugging");
+
+                // SLSsteam: inject LD_AUDIT so Steam launched from LuaTools actually loads the shim.
+                // Desktop wrappers also set this; without it a Restart Steam from here would skip licensing.
+                if (File.Exists(SlsSteamService.SoPath))
+                    psi.Environment["LD_AUDIT"] = SlsSteamService.SoPath;
+
+                // CDP is what the store-page plugin injects through. Added only when the plugin installed
+                // its marker, so a plain Steam start stays plain (no extra localhost debug port).
+                if (File.Exists(Path.Combine(path, ".cef-enable-remote-debugging")))
+                    psi.ArgumentList.Add("-cef-enable-debugging");
             }
 
             Process.Start(psi);

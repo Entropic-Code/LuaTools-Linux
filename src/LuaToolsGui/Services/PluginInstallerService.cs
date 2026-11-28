@@ -252,9 +252,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
         // CefInjectorService), so there is no loader DLL to look for. On Windows both halves are required.
         File.Exists(LuatoolsJsPath)
         && (!Platform.IsWindows
-            || Slots.Any(s => SlotPath(s) is { } p && File.Exists(p))
-            || LegacyDllPaths.Any(File.Exists))
-        && (Slots.Any(s => SlotPath(s) is { } p && File.Exists(p)) || LegacyDllPaths.Any(File.Exists));
+            || (Slots.Any(s => SlotPath(s) is { } p && File.Exists(p)) || LegacyDllPaths.Any(File.Exists)));
 
     public async Task<PluginStatus> GetStatusAsync(bool force = false, CancellationToken ct = default)
     {

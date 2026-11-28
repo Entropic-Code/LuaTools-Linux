@@ -239,21 +239,14 @@ public partial class MainWindow : Window
         {
             var unlocker = _services.GetRequiredService<UnlockerService>();
             var installer = _services.GetRequiredService<PluginInstallerService>();
-            // Custom deliberately doesn't count here (see the WPF App for the reasoning).
-            bool configured = unlocker.SelectedMode is (UnlockerMode.Ost or UnlockerMode.Bst)
-                              && installer.IsInstalledLocally();
+            var sls = _services.GetRequiredService<SlsSteamService>();
+            // Windows: OST/BST + plugin. Linux: SLSsteam is the unlocker that makes Steam's library work.
+            bool configured = Platform.IsWindows
+                ? unlocker.SelectedMode is (UnlockerMode.Ost or UnlockerMode.Bst) && installer.IsInstalledLocally()
+                : sls.IsAvailable;
             if (configured) cache.OnboardingComplete = true;
             else
-            {
-                // Both choices install Windows binaries; unchecked here so Finish cannot stop/start
-                // Steam for an install that is guaranteed to fail (their tiles are hidden too).
-                if (!Platform.IsWindows)
-                {
-                    _vm.Onboarding.ApplyRecommended = false;
-                    _vm.Onboarding.InstallPlugin = false;
-                }
                 _vm.Onboarding.IsOpen = true;
-            }
         }
 
         string? url = Program.StartupUrl ?? ProtocolService.TryReadPending();

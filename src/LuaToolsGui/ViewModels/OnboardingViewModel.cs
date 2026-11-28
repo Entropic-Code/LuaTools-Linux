@@ -19,9 +19,12 @@ public partial class OnboardingViewModel : ObservableObject
     private readonly SteamService _steam;
     private readonly PluginInstallerService _installer;
     private readonly ToastService _toast;
+    private readonly SlsSteamInstallerService _slsInstaller;
+    private readonly SlsSteamService _sls;
 
     public OnboardingViewModel(AuthService auth, CacheService cache, SettingsService settings,
-        UnlockerService unlocker, SteamService steam, PluginInstallerService installer, ToastService toast)
+        UnlockerService unlocker, SteamService steam, PluginInstallerService installer, ToastService toast,
+        SlsSteamInstallerService slsInstaller, SlsSteamService sls)
     {
         _auth = auth;
         _cache = cache;
@@ -30,8 +33,17 @@ public partial class OnboardingViewModel : ObservableObject
         _steam = steam;
         _installer = installer;
         _toast = toast;
+        _slsInstaller = slsInstaller;
+        _sls = sls;
         _auth.AuthStateChanged += () => IsSignedIn = _auth.IsSignedIn;
         IsSignedIn = _auth.IsSignedIn;
+        // Linux: offer SLSsteam instead of Windows unlocker/plugin choices.
+        if (!Platform.IsWindows)
+        {
+            ApplyRecommended = false;
+            InstallPlugin = false;
+            InstallSls = !_sls.IsAvailable;
+        }
     }
 
     /// <summary>Whether the overlay is visible. Set true by App on a fresh first launch.</summary>
@@ -48,9 +60,13 @@ public partial class OnboardingViewModel : ObservableObject
 
     [ObservableProperty] private bool _isSigningIn;
 
-    // The two yes/no choices: both default to "yes".
+    // The yes/no choices: Windows defaults both on; Linux uses InstallSls instead.
     [ObservableProperty] private bool _applyRecommended = true;
     [ObservableProperty] private bool _installPlugin = true;
+    [ObservableProperty] private bool _installSls = true;
+
+    public bool ShowWindowsChoices => Platform.IsWindows;
+    public bool ShowSlsChoice => !Platform.IsWindows;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotBusy))]
@@ -86,26 +102,24 @@ public partial class OnboardingViewModel : ObservableObject
         if (IsBusy) return;
         bool applyRecommended = ApplyRecommended;
         bool installPlugin = InstallPlugin;
+        bool installSls = InstallSls;
 
         _cache.OnboardingComplete = true; // seen, never show again
         IsOpen = false;                    // dismiss now, before any slow work
 
-        if (applyRecommended || installPlugin)
-            _ = ApplyChoicesAsync(applyRecommended, installPlugin);
+        if (applyRecommended || installPlugin || installSls)
+            _ = ApplyChoicesAsync(applyRecommended, installPlugin, installSls);
     }
 
-    /// <summary>Applies the recommended-settings / plugin choices in the background (best-effort, with
-    /// toasts). Runs after the overlay is already closed.</summary>
-    private async Task ApplyChoicesAsync(bool applyRecommended, bool installPlugin)
+    /// <summary>Applies the recommended-settings / plugin / SLSsteam choices in the background
+    /// (best-effort, with toasts). Runs after the overlay is already closed.</summary>
+    private async Task ApplyChoicesAsync(bool applyRecommended, bool installPlugin, bool installSls)
     {
         IsBusy = true;
         _toast.Show(Resources.Strings.Onboarding_Title, Resources.Strings.Onboarding_Applying);
         try
         {
-            // Close Steam ONCE up front so both installs run against a stopped Steam, then relaunch it once
-            // at the end. Avoids the double restart of letting each installer manage Steam separately.
-            // (The plugin installer only relaunches Steam if it was up when it ran; since we pre-stopped it,
-            // it won't, and our StartSteam below is the single relaunch.)
+            // Close Steam ONCE up front so installs run against a stopped Steam, then relaunch once.
             await Task.Run(_steam.StopSteam);
 
             if (applyRecommended)
@@ -121,6 +135,16 @@ public partial class OnboardingViewModel : ObservableObject
                 var (ok, error) = await _installer.InstallAsync(null);
                 if (!ok)
                     _toast.Show(Resources.Strings.Onboarding_Title, error ?? "", error: true);
+            }
+
+            if (installSls)
+            {
+                var (ok, error) = await _slsInstaller.InstallAsync();
+                if (!ok)
+                    _toast.Show(Resources.Strings.Sls_Toast_Title,
+                        string.Format(Resources.Strings.Sls_Toast_Failed, error ?? ""), error: true);
+                else
+                    _toast.Show(Resources.Strings.Sls_Toast_Title, Resources.Strings.Sls_Toast_Installed);
             }
 
             await Task.Run(_steam.StartSteam);

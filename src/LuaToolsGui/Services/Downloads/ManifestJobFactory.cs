@@ -512,9 +512,13 @@ public class ManifestJobFactory(
                 return new JobResult(false,
                     string.Format(Resources.Strings.Add_Status_InstallFailed, result.Failed.Count));
 
+            // On Linux Steam does not read the lua / fetch manifests itself — SLSsteam + LuaMount do.
+            // The Windows "Steam will fetch manifests" line is misleading there.
             string message = result.ManifestCount > 0
                 ? string.Format(Resources.Strings.Add_Status_AddedManifests, gameName, result.ManifestCount)
-                : string.Format(Resources.Strings.Add_Status_AddedFetch, gameName);
+                : Platform.IsWindows
+                    ? string.Format(Resources.Strings.Add_Status_AddedFetch, gameName)
+                    : $"Added {gameName}.";
 
             // Where it LANDED, not where it was staged: file.FilePath is deleted by the finally below,
             // so returning it handed callers a path guaranteed not to exist.

@@ -21,10 +21,16 @@
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel>
                         <TextBlock Classes="page-title" Text="{x:Static res:Strings.Mode_Title}" />
-                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Mode_Subtitle}" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="{x:Static res:Strings.Mode_Subtitle}"
+                                   IsVisible="{Binding ShowWindowsModes}" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="{x:Static res:Strings.Sls_Mode_Subtitle}"
+                                   IsVisible="{Binding ShowSlsSteam}" />
                     </StackPanel>
                     <Button Grid.Column="1" VerticalAlignment="Center" Padding="10,4"
-                            Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding NotBusy}">
+                            Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding NotBusy}"
+                            IsVisible="{Binding ShowWindowsModes}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <PathIcon Data="{StaticResource Refresh}" Width="14" Height="14" VerticalAlignment="Center" />
                             <TextBlock Text="{x:Static res:Strings.Mode_CheckForUpdates}" VerticalAlignment="Center" />
@@ -32,7 +38,42 @@
                     </Button>
                 </Grid>
 
-                <ItemsControl ItemsSource="{Binding Cards}" Margin="0,6,0,0">
+                <!-- Linux: SLSsteam is the unlocker -->
+                <Border Classes="card mode" Classes.active="{Binding SlsInstalled}"
+                        Margin="0,6,0,0" Padding="16,14"
+                        IsVisible="{Binding ShowSlsSteam}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="5">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <Border Width="24" Height="24" CornerRadius="6" Background="#1FA78BFA">
+                                    <PathIcon Data="{StaticResource Wrench}" Width="13" Height="13"
+                                              Foreground="#a78bfa"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           Text="{x:Static res:Strings.Sls_Mode_Title}" />
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                            IsVisible="{Binding SlsInstalled}">
+                                    <PathIcon Data="{StaticResource Checkmark}" Width="12" Height="12"
+                                              Foreground="#34d399" VerticalAlignment="Center" />
+                                    <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#34d399"
+                                               VerticalAlignment="Center"
+                                               Text="{x:Static res:Strings.Mode_Active}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="560"
+                                       Text="{x:Static res:Strings.Sls_Mode_Subtitle}" />
+                            <TextBlock Classes="tiny" Text="{Binding SlsStatusText}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" MinWidth="110"
+                                Content="{Binding SlsButtonText}"
+                                Command="{Binding InstallSlsSteamCommand}"
+                                IsEnabled="{Binding NotBusy}" />
+                    </Grid>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Cards}" Margin="0,6,0,0"
+                              IsVisible="{Binding ShowWindowsModes}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border Classes="card mode" Classes.active="{Binding IsActive}"
@@ -96,8 +137,9 @@
                              IsIndeterminate="{Binding IsProgressIndeterminate}"
                              IsVisible="{Binding IsBusy}" />
 
-                <!-- CloudRedirect add-on -->
-                <Border Classes="card" Margin="0,6,0,0" Padding="16,14">
+                <!-- CloudRedirect add-on (Windows unlockers only) -->
+                <Border Classes="card" Margin="0,6,0,0" Padding="16,14"
+                        IsVisible="{Binding ShowWindowsModes}">
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="5">
                             <StackPanel Orientation="Horizontal" Spacing="9">

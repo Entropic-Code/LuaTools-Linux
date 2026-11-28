@@ -28,8 +28,8 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Recommended backend -->
-                <Border x:Name="RecommendedCard" Classes="tile" Padding="12">
+                <!-- Recommended backend (Windows) -->
+                <Border Classes="tile" Padding="12" IsVisible="{Binding ShowWindowsChoices}">
                     <StackPanel Spacing="6">
                         <TextBlock FontWeight="SemiBold" Text="{x:Static res:Strings.Onboarding_Recommended_Title}" />
                         <TextBlock Classes="muted" TextWrapping="Wrap"
@@ -38,13 +38,23 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Plugin -->
-                <Border x:Name="PluginCard" Classes="tile" Padding="12">
+                <!-- Plugin (Windows) -->
+                <Border Classes="tile" Padding="12" IsVisible="{Binding ShowWindowsChoices}">
                     <StackPanel Spacing="6">
                         <TextBlock FontWeight="SemiBold" Text="{x:Static res:Strings.Onboarding_Plugin_Title}" />
                         <TextBlock Classes="muted" TextWrapping="Wrap"
                                    Text="{x:Static res:Strings.Onboarding_Plugin_Detail}" />
                         <CheckBox IsChecked="{Binding InstallPlugin}" Content="{x:Static res:Strings.Onboarding_Yes}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- SLSsteam (Linux) -->
+                <Border Classes="tile" Padding="12" IsVisible="{Binding ShowSlsChoice}">
+                    <StackPanel Spacing="6">
+                        <TextBlock FontWeight="SemiBold" Text="{x:Static res:Strings.Sls_Onboarding_Title}" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="{x:Static res:Strings.Sls_Onboarding_Detail}" />
+                        <CheckBox IsChecked="{Binding InstallSls}" Content="{x:Static res:Strings.Onboarding_Yes}" />
                     </StackPanel>
                 </Border>
 

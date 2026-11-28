@@ -49,8 +49,20 @@ public partial class ModeViewModel : ObservableObject
     private readonly ToastService _toast;
     private readonly SteamService _steam;
     private readonly CloudRedirectService _cloudRedirect;
+    private readonly SlsSteamService _sls;
+    private readonly SlsSteamInstallerService _slsInstaller;
 
     public ObservableCollection<ModeCardViewModel> Cards { get; } = [];
+
+    /// <summary>Windows unlocker cards (OST/BST). Hidden on Linux — SLSsteam replaces them.</summary>
+    public bool ShowWindowsModes => Platform.IsWindows;
+
+    /// <summary>Linux SLSsteam card. The Mode page's only unlocker path on Linux.</summary>
+    public bool ShowSlsSteam => !Platform.IsWindows;
+
+    [ObservableProperty] private string _slsStatusText = Resources.Strings.Sls_Status_NotInstalled;
+    [ObservableProperty] private string _slsButtonText = Resources.Strings.Sls_Banner_Install;
+    [ObservableProperty] private bool _slsInstalled;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotBusy))]
@@ -67,12 +79,58 @@ public partial class ModeViewModel : ObservableObject
     private ModeCardViewModel? _pendingCard;
 
     public ModeViewModel(UnlockerService unlocker, ToastService toast, SteamService steam,
-        CloudRedirectService cloudRedirect)
+        CloudRedirectService cloudRedirect, SlsSteamService sls, SlsSteamInstallerService slsInstaller)
     {
         _unlocker = unlocker;
         _toast = toast;
         _steam = steam;
         _cloudRedirect = cloudRedirect;
+        _sls = sls;
+        _slsInstaller = slsInstaller;
+    }
+
+    [RelayCommand]
+    private async Task InstallSlsSteam()
+    {
+        if (IsBusy || Platform.IsWindows) return;
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        Progress = 0;
+        try
+        {
+            var prog = new Progress<double?>(p =>
+            {
+                IsProgressIndeterminate = p is null;
+                if (p is not null) Progress = p.Value * 100;
+            });
+            var (ok, error) = await _slsInstaller.InstallAsync(prog);
+            _toast.Show(Resources.Strings.Sls_Toast_Title, ok
+                ? Resources.Strings.Sls_Toast_Installed
+                : string.Format(Resources.Strings.Sls_Toast_Failed, error ?? ""), error: !ok);
+            RefreshSlsStatus();
+            if (ok && await Platform.ConfirmAsync(
+                    Resources.Strings.Sls_Toast_Title,
+                    Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
+                await Task.Run(() => _steam.RestartSteam());
+        }
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
+        }
+    }
+
+    private void RefreshSlsStatus()
+    {
+        if (_sls.IsLibraryInstalled && !_sls.IsAvailable)
+            _sls.EnsureDefaultConfig();
+        SlsInstalled = _sls.IsAvailable;
+        SlsStatusText = SlsInstalled
+            ? Resources.Strings.Sls_Status_Installed
+            : Resources.Strings.Sls_Status_NotInstalled;
+        SlsButtonText = SlsInstalled
+            ? Resources.Strings.Mode_Btn_Reinstall
+            : Resources.Strings.Sls_Banner_Install;
     }
 
     /// <summary>CloudRedirect "Manage" (add-on panel): download (cache) the CloudRedirect GUI and launch it.</summary>
@@ -261,6 +319,12 @@ public partial class ModeViewModel : ObservableObject
 
     public async Task LoadAsync(bool forceRefresh = false)
     {
+        if (!Platform.IsWindows)
+        {
+            RefreshSlsStatus();
+            return;
+        }
+
         // First time with no mode selected: try to auto-detect an existing install by hashing the
         // on-disk DLLs against published releases, and adopt the match as active.
         if (!_detectionAttempted && _unlocker.SelectedMode is null)

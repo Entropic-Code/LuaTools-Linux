@@ -51,6 +51,25 @@
 
                 <TextBlock Classes="page-title" Text="{x:Static res:Strings.Home_Welcome}" />
 
+                <!-- Linux: SLSsteam is required for Steam's library to see added games -->
+                <Border Margin="0,16,0,0" Padding="14,12" CornerRadius="10"
+                        Background="#33261A00" BorderBrush="#66FBBF24" BorderThickness="1"
+                        IsVisible="{Binding ShowSlsBanner}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4">
+                            <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="#fbbf24"
+                                       Text="{x:Static res:Strings.Sls_Banner_Title}" />
+                            <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="520"
+                                       Text="{x:Static res:Strings.Sls_Banner_Body}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="accent" VerticalAlignment="Center"
+                                Margin="12,0,0,0" MinWidth="120"
+                                Content="{Binding SlsInstallButtonText}"
+                                Command="{Binding InstallSlsCommand}"
+                                IsEnabled="{Binding NotInstallingSls}" />
+                    </Grid>
+                </Border>
+
                 <!-- Stat tiles (clickable) -->
                 <Grid Margin="0,18,0,0" ColumnDefinitions="*,*">
                     <Button Grid.Column="0" Margin="0,0,6,0" Command="{Binding OpenManageCommand}" Classes="stat">

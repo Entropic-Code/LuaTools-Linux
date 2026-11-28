@@ -47,6 +47,9 @@ public partial class App : Application
                 services.AddSingleton<AppliedFixIndexService>();
                 services.AddSingleton<UnlockerService>();
                 services.AddSingleton<PluginInstallerService>();
+                // Linux-only at runtime; registered so shared view models (Home/Mode/Onboarding) resolve.
+                services.AddSingleton<SlsSteamService>();
+                services.AddSingleton<SlsSteamInstallerService>();
                 services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();
