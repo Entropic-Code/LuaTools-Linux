@@ -126,9 +126,9 @@
   <data name="Settings_DonateKeys_Hint" xml:space="preserve"><value>Share spare Steam depot decryption keys to grow the community pool. Only validated keys are sent, never account info or personal data.</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>STARTUP</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Start with Windows</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Launch LuaTools automatically when Windows starts.</value></data>
-  <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Minimize to System Tray</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>When you close the window, keep LuaTools running in the system tray instead of quitting. Double-click the tray icon to restore.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Launch LuaTools automatically when Linux starts.</value></data>
+  <data name="Settings_MinimizeToTray" xml:space="preserve"><value>System Tray</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Keep a system tray icon while LuaTools runs. Closing the window hides it instead of quitting; click the icon to restore.</value></data>
   <data name="Tray_Open" xml:space="preserve"><value>Open LuaTools</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Exit</value></data>
   <data name="Settings_SteamNotFound" xml:space="preserve"><value>Steam not found</value></data>

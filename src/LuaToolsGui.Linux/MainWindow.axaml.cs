@@ -53,6 +53,10 @@ public partial class MainWindow : Window
         BuildNav();
         Closing += OnWindowClosing;
 
+        // Avalonia's FreeDesktop tray create can NRE inside D-Bus EmitNewTitle on some sessions; that
+        // fault is posted to the UI thread asynchronously and would kill the whole app if unhandled.
+        Dispatcher.UIThread.UnhandledException += OnUiUnhandledException;
+
         // Creating the tray talks to the desktop's status-notifier over D-Bus, which can stall for
         // seconds (or until a timeout) when the session is still warming up. It is not needed for the
         // first frame, so it runs once the dispatcher is idle instead of inside the constructor.
@@ -61,10 +65,41 @@ public partial class MainWindow : Window
         Navigate("home");
     }
 
+    private void OnUiUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        if (!IsTrayDbusFault(e.Exception)) return;
+
+        StartupLog.Write($"tray dbus fault (ignored): {e.Exception.GetType().Name}: {e.Exception.Message}");
+        e.Handled = true;
+        DiscardTray();
+    }
+
+    private static bool IsTrayDbusFault(Exception ex) =>
+        ex is NullReferenceException
+        && (ex.StackTrace?.Contains("StatusNotifier", StringComparison.Ordinal) == true
+            || ex.StackTrace?.Contains("DBusTrayIcon", StringComparison.Ordinal) == true);
+
     private void TrySetIcon()
     {
-        try { Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://LuaTools/Assets/icon.ico"))); }
-        catch { /* no icon asset: the desktop's default window icon is fine */ }
+        if (TryLoadWindowIcon("avares://LuaTools/Assets/logo.png") is { } png)
+            Icon = png;
+        else if (TryLoadWindowIcon("avares://LuaTools/Assets/icon.ico") is { } ico)
+            Icon = ico;
+    }
+
+    /// <summary>
+    /// Load via <see cref="Bitmap"/> then <see cref="WindowIcon"/>. A raw stream into WindowIcon is fine
+    /// for window chrome, but FreeDesktop's tray IconConverter often yields an empty pixmap from .ico /
+    /// stream-only loads — which is exactly the desktop's "missing icon" tile.
+    /// </summary>
+    private static WindowIcon? TryLoadWindowIcon(string avares)
+    {
+        try
+        {
+            using var stream = AssetLoader.Open(new Uri(avares));
+            return new WindowIcon(new Bitmap(stream));
+        }
+        catch { return null; }
     }
 
     // ── Window chrome ───────────────────────────────────────────────
@@ -225,7 +260,6 @@ public partial class MainWindow : Window
         bool silentStartup = (url is not null && ProtocolService.Parse(url).Silent) || Program.StartMinimized;
 
         _exitAfterSilentInstall = silentStartup && Program.StartupUrl is not null && !_settings.MinimizeToTray;
-        if (silentStartup && _tray is not null) _tray.IsVisible = true;
 
         if (url is not null) HandleProtocolUrl(url);
     }
@@ -274,6 +308,11 @@ public partial class MainWindow : Window
     }
 
     // ── Tray ────────────────────────────────────────────────────────
+    /// <summary>
+    /// Always mounts a tray icon for the life of the process. Visibility is not tied to window
+    /// close/restore — the MinimizeToTray setting only decides whether the close button hides the
+    /// window or exits.
+    /// </summary>
     private void InitializeTray()
     {
         try
@@ -287,22 +326,47 @@ public partial class MainWindow : Window
             exit.Click += (_, _) => ExitApp();
             menu.Items.Add(exit);
 
+            // ToolTipText matters on Cinnamon/etc.: without it the StatusNotifier item often sticks on
+            // the "missing icon" placeholder even when a pixmap was set. EmitNewTitle can still NRE on
+            // some hosts; OnUiUnhandledException swallows that so the window stays up.
+            var icon = TryLoadWindowIcon("avares://LuaTools/Assets/tray-icon.png")
+                       ?? TryLoadWindowIcon("avares://LuaTools/Assets/logo.png")
+                       ?? TryLoadWindowIcon("avares://LuaTools/Assets/icon.ico");
             _tray = new TrayIcon
             {
-                ToolTipText = "LuaTools",
                 Menu = menu,
-                IsVisible = true,
+                Icon = icon,
+                ToolTipText = "LuaTools",
             };
-            try { _tray.Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://LuaTools/Assets/icon.ico"))); }
-            catch { /* icon decode unsupported: some trays still show a placeholder */ }
             _tray.Clicked += (_, _) => ToggleFromTray();
-            _trayMiddle = new TrayMiddleClickWatch(ExitApp);
             if (Application.Current is { } app) TrayIcon.SetIcons(app, new TrayIcons { _tray });
+            _tray.IsVisible = true;
+            // Re-push after the D-Bus item exists: create can race ahead of the first SetIcon.
+            if (icon is not null) _tray.Icon = icon;
+            _trayMiddle = new TrayMiddleClickWatch(ExitApp);
         }
-        catch
+        catch (Exception ex)
         {
-            _tray = null; // desktop has no tray (e.g. some Wayland sessions): close means exit
+            StartupLog.Write($"tray init failed: {ex.GetType().Name}: {ex.Message}");
+            DiscardTray(); // desktop has no tray (e.g. some Wayland sessions): close means exit
         }
+    }
+
+    private void DiscardTray()
+    {
+        try { _trayMiddle?.Dispose(); } catch { /* best effort */ }
+        _trayMiddle = null;
+        try
+        {
+            if (_tray is not null)
+            {
+                _tray.IsVisible = false;
+                _tray.Dispose();
+            }
+        }
+        catch { /* dbus already gone */ }
+        _tray = null;
+        if (Application.Current is { } app) TrayIcon.SetIcons(app, []);
     }
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -314,8 +378,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        _tray?.Dispose();
-        _tray = null;
+        DiscardTray();
 
         // The lifetime is OnExplicitShutdown, so closing the last window does not end the process on
         // its own. Without this the app stayed alive with no window (and kept the single-instance
@@ -346,9 +409,7 @@ public partial class MainWindow : Window
     private void ExitApp()
     {
         _reallyExiting = true;
-        _trayMiddle?.Dispose();
-        _trayMiddle = null;
-        if (_tray is not null) _tray.IsVisible = false;
+        DiscardTray();
         Close();
     }
 
@@ -360,8 +421,6 @@ public partial class MainWindow : Window
             ShowInTaskbar = true;
             Show();
             WindowState = WindowState.Normal;
-            // The tray icon stays visible while the app runs (Ghostline keeps its icon mounted and only
-            // toggles the window), so it is not hidden here.
             Activate();
 
             // X11 refuses focus changes from a tray click unless the window is momentarily raised. The
@@ -380,17 +439,15 @@ public partial class MainWindow : Window
         else RestoreFromTray();
     }
 
-    /// <summary>Hide to the tray without an entry in the taskbar or window list.</summary>
+    /// <summary>Hide the window without an entry in the taskbar or window list. Tray stays mounted.</summary>
     private void ConcealToTray()
     {
         Hide();
         ShowInTaskbar = false;
-        if (_tray is not null) _tray.IsVisible = true;
     }
 
     public void ShowInstallNotification(string message, bool error)
     {
-        if (_tray is not null) _tray.IsVisible = true;
         _toasts.Show("LuaTools", message, error);
     }
 
