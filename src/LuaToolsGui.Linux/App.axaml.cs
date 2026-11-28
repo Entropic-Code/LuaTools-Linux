@@ -105,6 +105,10 @@ public partial class App : Application
                 services.AddSingleton<SlsSteamService>();
                 // Depot keys in Steam's own config.vdf, so Steam's downloads/repairs can decrypt.
                 services.AddSingleton<SteamConfigVdfService>();
+                // The moon loader persists appinfo with an atomic swap, which an encrypted $HOME refuses —
+                // without it Steam has an ownership ticket but no library entry. Self-heals the cache path.
+                services.AddSingleton<AppInfoCacheRepairService>();
+                services.AddHostedService(sp => sp.GetRequiredService<AppInfoCacheRepairService>());
                 // Licences every lua on disk, not just the ones added through the store-page route.
                 services.AddHostedService<LuaLicenseService>();
                 // And mounts them: licence, download, appmanifest, keys — every lua, no manual step.
@@ -167,6 +171,10 @@ public partial class App : Application
         // Steam first, so the keys land while nothing else can overwrite them.
         SteamService.StartingSteam = () =>
         {
+            // Every restart path stops Steam first, which is the only safe moment to move its appcache.
+            try { Services.GetRequiredService<AppInfoCacheRepairService>().TryRepair(); }
+            catch { /* repair is best effort; a launch must never depend on it */ }
+
             try { Services.GetRequiredService<SteamConfigVdfService>().WriteKeysForInstalledLuas(); }
             catch { /* a missing/broken config.vdf must never block Steam from starting */ }
         };
