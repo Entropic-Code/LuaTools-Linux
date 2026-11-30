@@ -158,9 +158,9 @@
   <data name="Home_SignedInAs" xml:space="preserve"><value>Signed in as {0}</value></data>
   <data name="Home_NoModeSelected" xml:space="preserve"><value>No mode selected</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Mode · {0}</value></data>
-  <data name="Sls_Banner_Title" xml:space="preserve"><value>SLSsteam required</value></data>
-  <data name="Sls_Banner_Body" xml:space="preserve"><value>Linux needs SLSsteam so Steam treats games you add as owned. Without it, luas land in LuaTools but never appear in Steam's library.</value></data>
-  <data name="Sls_Banner_Install" xml:space="preserve"><value>Install SLSsteam</value></data>
+  <data name="Sls_Banner_Title" xml:space="preserve"><value>Steam loader required</value></data>
+  <data name="Sls_Banner_Body" xml:space="preserve"><value>Linux needs slsteam-moon so Steam treats games you add as owned and can download their content. Without it, luas land in LuaTools but never appear in Steam's library.</value></data>
+  <data name="Sls_Banner_Install" xml:space="preserve"><value>Install moon</value></data>
   <data name="Sls_Banner_Installing" xml:space="preserve"><value>Installing…</value></data>
   <data name="Sls_RestartBanner_Title" xml:space="preserve"><value>Steam needs a restart</value></data>
   <data name="Sls_RestartBanner_Body" xml:space="preserve"><value>Steam is running without SLSsteam, so added games won't show as owned (no licenses). Restart Steam from LuaTools to load the shim.</value></data>
@@ -177,7 +177,7 @@
   <data name="Sls_Toast_Installed" xml:space="preserve"><value>Installed. Restart Steam from LuaTools so it loads the shim.</value></data>
   <data name="Sls_Toast_Failed" xml:space="preserve"><value>Install failed: {0}</value></data>
   <data name="Moon_Mode_Title" xml:space="preserve"><value>slsteam-moon</value></data>
-  <data name="Moon_Mode_Subtitle" xml:space="preserve"><value>Fork of SLSsteam that also feeds Steam depot/appinfo data so Steam can size and download games itself (closer to Windows OST/BST). Optional — review the project before installing.</value></data>
+  <data name="Moon_Mode_Subtitle" xml:space="preserve"><value>Fork of SLSsteam that also feeds Steam depot/appinfo data so Steam can size and download games itself (closer to Windows OST/BST). Recommended on Linux when you want Steam to fetch content.</value></data>
   <data name="Moon_Status_NotInstalled" xml:space="preserve"><value>Not installed — Steam will not download unowned apps on its own</value></data>
   <data name="Moon_Status_Installed" xml:space="preserve"><value>Installed — LuaTools stands down content downloads; use Steam's INSTALL</value></data>
   <data name="Moon_Status_NotLoaded" xml:space="preserve"><value>Installed, but Steam is running without the shim — restart Steam from LuaTools</value></data>
@@ -189,11 +189,11 @@
   <data name="Moon_Toast_Failed" xml:space="preserve"><value>Install failed: {0}</value></data>
   <data name="Sls_Toast_NeedsRestart" xml:space="preserve"><value>Licensed in config, but Steam is running without SLSsteam — use Restart Steam in LuaTools so ownership appears.</value></data>
   <data name="Sls_Toast_AutoRestart" xml:space="preserve"><value>Steam was running without SLSsteam, so LuaTools restarted it with the license shim. Games should show as owned again.</value></data>
-  <data name="Sls_Onboarding_Title" xml:space="preserve"><value>Install SLSsteam?</value></data>
-  <data name="Sls_Onboarding_Detail" xml:space="preserve"><value>Required on Linux so Steam lists games you add. Downloads AceSLS/SLSsteam and sets it up.</value></data>
-  <data name="Home_SlsReady" xml:space="preserve"><value>SLSsteam · ready</value></data>
-  <data name="Home_SlsMissing" xml:space="preserve"><value>SLSsteam · not installed</value></data>
-  <data name="Home_SlsNotLoaded" xml:space="preserve"><value>SLSsteam · Steam needs restart</value></data>
+  <data name="Sls_Onboarding_Title" xml:space="preserve"><value>Install slsteam-moon?</value></data>
+  <data name="Sls_Onboarding_Detail" xml:space="preserve"><value>Recommended on Linux so Steam lists games you add and can download their content. Installs slsteam-moon (you can switch to AceSLS later in Mode).</value></data>
+  <data name="Home_SlsReady" xml:space="preserve"><value>Loader · ready</value></data>
+  <data name="Home_SlsMissing" xml:space="preserve"><value>Loader · not installed</value></data>
+  <data name="Home_SlsNotLoaded" xml:space="preserve"><value>Loader · Steam needs restart</value></data>
 
   <!-- ── Mode ── -->
   <data name="Mode_Title" xml:space="preserve"><value>Mode</value></data>

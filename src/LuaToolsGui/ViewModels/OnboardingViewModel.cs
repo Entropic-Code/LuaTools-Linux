@@ -8,7 +8,8 @@ namespace LuaToolsGui.ViewModels;
 /// <summary>
 /// First-run welcome overlay. Shown once (gated by <see cref="CacheService.OnboardingComplete"/>) over the
 /// whole app: offers Discord sign-in, "apply recommended settings" (BetterSteamTools + FastFetch) and
-/// "install the plugin", then applies the chosen actions on "Let's go!" and dismisses.
+/// "install the plugin" (Windows), or slsteam-moon (Linux), then applies the chosen actions on "Let's go!"
+/// and dismisses.
 /// </summary>
 public partial class OnboardingViewModel : ObservableObject
 {
@@ -139,12 +140,13 @@ public partial class OnboardingViewModel : ObservableObject
 
             if (installSls)
             {
-                var (ok, error) = await _slsInstaller.InstallAsync();
+                // Default Linux loader is slsteam-moon so Steam can size/download content itself.
+                var (ok, error) = await _slsInstaller.InstallMoonAsync();
                 if (!ok)
-                    _toast.Show(Resources.Strings.Sls_Toast_Title,
-                        string.Format(Resources.Strings.Sls_Toast_Failed, error ?? ""), error: true);
+                    _toast.Show(Resources.Strings.Moon_Toast_Title,
+                        string.Format(Resources.Strings.Moon_Toast_Failed, error ?? ""), error: true);
                 else
-                    _toast.Show(Resources.Strings.Sls_Toast_Title, Resources.Strings.Sls_Toast_Installed);
+                    _toast.Show(Resources.Strings.Moon_Toast_Title, Resources.Strings.Moon_Toast_Installed);
             }
 
             await Task.Run(_steam.StartSteam);
