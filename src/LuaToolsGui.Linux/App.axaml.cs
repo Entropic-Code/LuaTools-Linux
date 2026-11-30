@@ -114,6 +114,8 @@ public partial class App : Application
                 services.AddHostedService<LuaLicenseService>();
                 // And mounts them: licence, download, appmanifest, keys — every lua, no manual step.
                 services.AddHostedService<LuaMountService>();
+                // If the user quits Steam and starts it again without LD_AUDIT, relaunch with the shim.
+                services.AddHostedService<SteamShimWatchService>();
                 services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();

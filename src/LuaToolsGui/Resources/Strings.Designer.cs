@@ -135,6 +135,7 @@ public static class Strings
     public static string Sls_Toast_Installed => Get(nameof(Sls_Toast_Installed));
     public static string Sls_Toast_Failed => Get(nameof(Sls_Toast_Failed));
     public static string Sls_Toast_NeedsRestart => Get(nameof(Sls_Toast_NeedsRestart));
+    public static string Sls_Toast_AutoRestart => Get(nameof(Sls_Toast_AutoRestart));
     public static string Sls_Onboarding_Title => Get(nameof(Sls_Onboarding_Title));
     public static string Sls_Onboarding_Detail => Get(nameof(Sls_Onboarding_Detail));
     public static string Home_SlsReady => Get(nameof(Home_SlsReady));
