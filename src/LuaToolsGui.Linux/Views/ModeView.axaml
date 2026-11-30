@@ -25,7 +25,7 @@
                                    Text="{x:Static res:Strings.Mode_Subtitle}"
                                    IsVisible="{Binding ShowWindowsModes}" />
                         <TextBlock Classes="muted" TextWrapping="Wrap"
-                                   Text="{x:Static res:Strings.Sls_Mode_Subtitle}"
+                                   Text="{x:Static res:Strings.Sls_Mode_PageSubtitle}"
                                    IsVisible="{Binding ShowSlsSteam}" />
                     </StackPanel>
                     <Button Grid.Column="1" VerticalAlignment="Center" Padding="10,4"
@@ -38,7 +38,7 @@
                     </Button>
                 </Grid>
 
-                <!-- Linux: SLSsteam is the unlocker -->
+                <!-- Linux: AceSLS SLSsteam (license injection; LuaTools downloads content) -->
                 <Border Classes="card mode" Classes.active="{Binding SlsInstalled}"
                         Margin="0,6,0,0" Padding="16,14"
                         IsVisible="{Binding ShowSlsSteam}">
@@ -68,6 +68,47 @@
                         <Button Grid.Column="1" VerticalAlignment="Center" MinWidth="110"
                                 Content="{Binding SlsButtonText}"
                                 Command="{Binding InstallSlsSteamCommand}"
+                                IsEnabled="{Binding NotBusy}" />
+                    </Grid>
+                </Border>
+
+                <!-- Linux: slsteam-moon (Steam sizes/downloads; optional, research before using) -->
+                <Border Classes="card mode" Classes.active="{Binding MoonInstalled}"
+                        Margin="0,0,0,0" Padding="16,14"
+                        IsVisible="{Binding ShowSlsSteam}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="5">
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <Border Width="24" Height="24" CornerRadius="6" Background="#1FA78BFA">
+                                    <PathIcon Data="{StaticResource Wrench}" Width="13" Height="13"
+                                              Foreground="#a78bfa"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           Text="{x:Static res:Strings.Moon_Mode_Title}" />
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                            IsVisible="{Binding MoonInstalled}">
+                                    <PathIcon Data="{StaticResource Checkmark}" Width="12" Height="12"
+                                              Foreground="#34d399" VerticalAlignment="Center" />
+                                    <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#34d399"
+                                               VerticalAlignment="Center"
+                                               Text="{x:Static res:Strings.Mode_Active}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource Star}" Width="12" Height="12"
+                                              Foreground="#FBBF24" VerticalAlignment="Center" />
+                                    <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#FBBF24"
+                                               VerticalAlignment="Center"
+                                               Text="{x:Static res:Strings.Mode_Experimental}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="560"
+                                       Text="{x:Static res:Strings.Moon_Mode_Subtitle}" />
+                            <TextBlock Classes="tiny" Text="{Binding MoonStatusText}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" MinWidth="110"
+                                Content="{Binding MoonButtonText}"
+                                Command="{Binding InstallMoonCommand}"
                                 IsEnabled="{Binding NotBusy}" />
                     </Grid>
                 </Border>

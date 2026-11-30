@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -8,21 +9,40 @@ using System.Text.RegularExpressions;
 namespace LuaToolsGui.Services;
 
 /// <summary>
-/// Downloads AceSLS/SLSsteam from GitHub and installs it the same way <c>setup.sh install</c> does:
-/// copy <c>SLSsteam.so</c> into <c>~/.local/share/SLSsteam</c>, wrap the Steam launchers so they start
-/// with <c>LD_AUDIT</c>, and drop a default <c>~/.config/SLSsteam/config.yaml</c> if one is missing.
+/// Downloads a Linux Steam license shim from GitHub and installs it the same way AceSLS
+/// <c>setup.sh install</c> does: copy <c>SLSsteam.so</c> into <c>~/.local/share/SLSsteam</c>, wrap the
+/// Steam launchers so they start with <c>LD_AUDIT</c>, and drop a default
+/// <c>~/.config/SLSsteam/config.yaml</c> if one is missing.
 /// </summary>
+/// <remarks>
+/// Vanilla AceSLS and <c>slsteam-moon</c> both install to the same <c>SLSsteam.so</c> path — switching
+/// modes overwrites that library. Moon is detected later by scanning the .so for
+/// <c>slsteam-moon</c> (see <see cref="SlsSteamService.MoonLoaderInstalled"/>).
+/// </remarks>
 public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls)
 {
-    private const string ReleasesApi =
+    private const string AceReleasesApi =
         "https://api.github.com/repos/AceSLS/SLSsteam/releases/latest";
+
+    private const string MoonReleasesApi =
+        "https://api.github.com/repos/swwayps/slsteam-moon/releases/latest";
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
     public sealed record Result(bool Ok, string? Error);
 
-    /// <summary>Download the latest Any-release archive, extract it, and install the shim + config.</summary>
-    public async Task<Result> InstallAsync(IProgress<double?>? progress = null, CancellationToken ct = default)
+    /// <summary>Download the latest AceSLS Any-release archive, extract it, and install the shim + config.</summary>
+    public Task<Result> InstallAsync(IProgress<double?>? progress = null, CancellationToken ct = default)
+        => InstallAceAsync(progress, ct);
+
+    /// <summary>
+    /// Download the latest <c>slsteam-moon</c> Linux zip, extract <c>bin/SLSsteam.so</c>, and install over
+    /// the shared library path so Steam can size/download unowned apps (moon reads stplug-in luas).
+    /// </summary>
+    public Task<Result> InstallMoonAsync(IProgress<double?>? progress = null, CancellationToken ct = default)
+        => InstallMoonInternalAsync(progress, ct);
+
+    private async Task<Result> InstallAceAsync(IProgress<double?>? progress, CancellationToken ct)
     {
         if (Platform.IsWindows)
             return new Result(false, "SLSsteam is Linux-only.");
@@ -32,7 +52,7 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             return new Result(false, "Need 7z (p7zip) to unpack the SLSsteam release. Install it and try again.");
 
         progress?.Report(null);
-        string? assetUrl = await ResolveAssetUrlAsync(ct);
+        string? assetUrl = await ResolveAceAssetUrlAsync(ct);
         if (assetUrl is null)
             return new Result(false, "Couldn't find an SLSsteam release asset (offline?).");
 
@@ -53,13 +73,7 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             if (binDir is null || !File.Exists(Path.Combine(binDir, "SLSsteam.so")))
                 return new Result(false, "The SLSsteam archive did not contain bin/SLSsteam.so.");
 
-            InstallFiles(binDir);
-            // Prefer the archive's official config template when present; EnsureDefaultConfig then
-            // upgrades stubs, turns NotifyInit off, and keeps any AdditionalApps already licensed.
-            EnsureSteamWrappers();
-            // Writes/upgrades ~/.config/SLSsteam/config.yaml to the full AceSLS template.
-            sls.EnsureDefaultConfig();
-            return new Result(true, null);
+            return FinishInstall(binDir);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { return new Result(false, ex.Message); }
@@ -69,9 +83,56 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         }
     }
 
-    private async Task<string?> ResolveAssetUrlAsync(CancellationToken ct)
+    private async Task<Result> InstallMoonInternalAsync(IProgress<double?>? progress, CancellationToken ct)
     {
-        using var res = await gh.SendAsync(ReleasesApi, ct);
+        if (Platform.IsWindows)
+            return new Result(false, "slsteam-moon is Linux-only.");
+
+        progress?.Report(null);
+        string? assetUrl = await ResolveMoonAssetUrlAsync(ct);
+        if (assetUrl is null)
+            return new Result(false, "Couldn't find an slsteam-moon release asset (offline?).");
+
+        string work = Path.Combine(Path.GetTempPath(), $"luatools-moon-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(work);
+        string archive = Path.Combine(work, "slsteam-moon.zip");
+        try
+        {
+            await gh.DownloadAsync(assetUrl, archive, progress, ct);
+
+            progress?.Report(null);
+            string extracted = Path.Combine(work, "out");
+            Directory.CreateDirectory(extracted);
+            ZipFile.ExtractToDirectory(archive, extracted);
+
+            string? binDir = FindBinDir(extracted);
+            if (binDir is null || !File.Exists(Path.Combine(binDir, "SLSsteam.so")))
+                return new Result(false, "The slsteam-moon archive did not contain bin/SLSsteam.so.");
+
+            return FinishInstall(binDir);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { return new Result(false, ex.Message); }
+        finally
+        {
+            try { Directory.Delete(work, recursive: true); } catch { /* temp cleanup */ }
+        }
+    }
+
+    private Result FinishInstall(string binDir)
+    {
+        InstallFiles(binDir);
+        // Prefer the archive's official config template when present; EnsureDefaultConfig then
+        // upgrades stubs, turns NotifyInit off, and keeps any AdditionalApps already licensed.
+        EnsureSteamWrappers();
+        // Writes/upgrades ~/.config/SLSsteam/config.yaml to the full AceSLS template.
+        sls.EnsureDefaultConfig();
+        return new Result(true, null);
+    }
+
+    private async Task<string?> ResolveAceAssetUrlAsync(CancellationToken ct)
+    {
+        using var res = await gh.SendAsync(AceReleasesApi, ct);
         if (res is null || !res.IsSuccessStatusCode) return null;
 
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
@@ -86,6 +147,30 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         return Pick(n => n.Contains("Any-release", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
                ?? Pick(n => n.Contains("Any", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
                ?? Pick(n => n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<string?> ResolveMoonAssetUrlAsync(CancellationToken ct)
+    {
+        using var res = await gh.SendAsync(MoonReleasesApi, ct);
+        if (res is null || !res.IsSuccessStatusCode) return null;
+
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+        if (!doc.RootElement.TryGetProperty("assets", out var assets)) return null;
+
+        string? Pick(Func<string, bool> pred) =>
+            assets.EnumerateArray()
+                .Select(a => a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null)
+                .FirstOrDefault(u => u is not null && pred(Path.GetFileName(u)));
+
+        // Official lumen zip (not the .sha256 sidecar). Prefer lumen, then any linux .zip.
+        return Pick(n => n.Contains("lumen", StringComparison.OrdinalIgnoreCase)
+                         && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                         && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
+               ?? Pick(n => n.Contains("linux", StringComparison.OrdinalIgnoreCase)
+                            && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                            && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
+               ?? Pick(n => n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                            && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string? FindSevenZip()

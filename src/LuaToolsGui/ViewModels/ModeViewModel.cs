@@ -57,12 +57,18 @@ public partial class ModeViewModel : ObservableObject
     /// <summary>Windows unlocker cards (OST/BST). Hidden on Linux — SLSsteam replaces them.</summary>
     public bool ShowWindowsModes => Platform.IsWindows;
 
-    /// <summary>Linux SLSsteam card. The Mode page's only unlocker path on Linux.</summary>
+    /// <summary>Linux loader cards (AceSLS SLSsteam / slsteam-moon). Hidden on Windows.</summary>
     public bool ShowSlsSteam => !Platform.IsWindows;
 
     [ObservableProperty] private string _slsStatusText = Resources.Strings.Sls_Status_NotInstalled;
     [ObservableProperty] private string _slsButtonText = Resources.Strings.Sls_Banner_Install;
+    /// <summary>True when AceSLS vanilla is the active shim (library present and not moon).</summary>
     [ObservableProperty] private bool _slsInstalled;
+
+    [ObservableProperty] private string _moonStatusText = Resources.Strings.Moon_Status_NotInstalled;
+    [ObservableProperty] private string _moonButtonText = Resources.Strings.Moon_Banner_Install;
+    /// <summary>True when the installed <c>SLSsteam.so</c> is the slsteam-moon build.</summary>
+    [ObservableProperty] private bool _moonInstalled;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotBusy))]
@@ -107,7 +113,7 @@ public partial class ModeViewModel : ObservableObject
             _toast.Show(Resources.Strings.Sls_Toast_Title, ok
                 ? Resources.Strings.Sls_Toast_Installed
                 : string.Format(Resources.Strings.Sls_Toast_Failed, error ?? ""), error: !ok);
-            RefreshSlsStatus();
+            RefreshLinuxLoaderStatus();
             if (ok && await Platform.ConfirmAsync(
                     Resources.Strings.Sls_Toast_Title,
                     Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
@@ -120,20 +126,79 @@ public partial class ModeViewModel : ObservableObject
         }
     }
 
-    private void RefreshSlsStatus()
+    [RelayCommand]
+    private async Task InstallMoon()
+    {
+        if (IsBusy || Platform.IsWindows) return;
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        Progress = 0;
+        try
+        {
+            var prog = new Progress<double?>(p =>
+            {
+                IsProgressIndeterminate = p is null;
+                if (p is not null) Progress = p.Value * 100;
+            });
+            var (ok, error) = await _slsInstaller.InstallMoonAsync(prog);
+            _toast.Show(Resources.Strings.Moon_Toast_Title, ok
+                ? Resources.Strings.Moon_Toast_Installed
+                : string.Format(Resources.Strings.Moon_Toast_Failed, error ?? ""), error: !ok);
+            RefreshLinuxLoaderStatus();
+            if (ok && await Platform.ConfirmAsync(
+                    Resources.Strings.Moon_Toast_Title,
+                    Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
+                await Task.Run(() => _steam.RestartSteam());
+        }
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
+        }
+    }
+
+    private void RefreshLinuxLoaderStatus()
     {
         if (_sls.IsLibraryInstalled && !_sls.IsAvailable)
             _sls.EnsureDefaultConfig();
         if (_sls.IsLibraryInstalled)
             try { SlsSteamInstallerService.EnsureSteamWrappers(); } catch { /* best effort */ }
 
-        SlsInstalled = _sls.IsAvailable;
-        SlsStatusText = !SlsInstalled ? Resources.Strings.Sls_Status_NotInstalled
-            : SlsSteamService.NeedsSteamRestartForLicenses ? Resources.Strings.Sls_Status_NotLoaded
-            : Resources.Strings.Sls_Status_Installed;
-        SlsButtonText = SlsInstalled
-            ? Resources.Strings.Mode_Btn_Reinstall
-            : Resources.Strings.Sls_Banner_Install;
+        bool moon = SlsSteamService.MoonLoaderInstalled;
+        bool library = _sls.IsAvailable;
+        bool needsRestart = SlsSteamService.NeedsSteamRestartForLicenses;
+
+        // Same SoPath for both — only one can be active. Moon wins when the binary fingerprints as moon.
+        MoonInstalled = library && moon;
+        SlsInstalled = library && !moon;
+
+        if (!library)
+        {
+            SlsStatusText = Resources.Strings.Sls_Status_NotInstalled;
+            SlsButtonText = Resources.Strings.Sls_Banner_Install;
+            MoonStatusText = Resources.Strings.Moon_Status_NotInstalled;
+            MoonButtonText = Resources.Strings.Moon_Banner_Install;
+            return;
+        }
+
+        if (MoonInstalled)
+        {
+            MoonStatusText = needsRestart
+                ? Resources.Strings.Moon_Status_NotLoaded
+                : Resources.Strings.Moon_Status_Installed;
+            MoonButtonText = Resources.Strings.Mode_Btn_Reinstall;
+            SlsStatusText = Resources.Strings.Sls_Status_InactiveMoon;
+            SlsButtonText = Resources.Strings.Sls_Banner_Switch;
+        }
+        else
+        {
+            SlsStatusText = needsRestart
+                ? Resources.Strings.Sls_Status_NotLoaded
+                : Resources.Strings.Sls_Status_Installed;
+            SlsButtonText = Resources.Strings.Mode_Btn_Reinstall;
+            MoonStatusText = Resources.Strings.Moon_Status_InactiveVanilla;
+            MoonButtonText = Resources.Strings.Moon_Banner_Switch;
+        }
     }
 
     /// <summary>CloudRedirect "Manage" (add-on panel): download (cache) the CloudRedirect GUI and launch it.</summary>
@@ -324,7 +389,7 @@ public partial class ModeViewModel : ObservableObject
     {
         if (!Platform.IsWindows)
         {
-            RefreshSlsStatus();
+            RefreshLinuxLoaderStatus();
             return;
         }
 
