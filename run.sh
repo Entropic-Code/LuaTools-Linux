@@ -39,10 +39,43 @@ find_dotnet() {
     return 1
 }
 
+install_dotnet() {
+    local install_dir="${DOTNET_INSTALL_DIR:-$HOME/.dotnet}"
+    local script
+
+    echo "No .NET SDK found; installing one (8.0) into $install_dir …" >&2
+
+    script="$(mktemp "${TMPDIR:-/tmp}/dotnet-install.XXXXXX")" || return 1
+
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$script" || { rm -f "$script"; return 1; }
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO "$script" https://dot.net/v1/dotnet-install.sh || { rm -f "$script"; return 1; }
+    else
+        rm -f "$script"
+        echo "curl or wget is required to download the .NET SDK automatically." >&2
+        return 1
+    fi
+
+    if ! bash "$script" --channel 8.0 --install-dir "$install_dir"; then
+        rm -f "$script"
+        echo "Automatic .NET SDK installation failed." >&2
+        return 1
+    fi
+    rm -f "$script"
+
+    export DOTNET_ROOT="$install_dir"
+    export PATH="$install_dir:$PATH"
+}
+
 DOTNET="$(find_dotnet || true)"
 if [ -z "$DOTNET" ]; then
+    install_dotnet || true
+    DOTNET="$(find_dotnet || true)"
+fi
+if [ -z "$DOTNET" ]; then
     cat >&2 <<'EOF'
-No .NET SDK found. Install one (8.0 or newer), for example:
+No .NET SDK found and the automatic install did not work. Install one (8.0 or newer) manually:
 
     curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 8.0 --install-dir "$HOME/.dotnet"
     export DOTNET_ROOT="$HOME/.dotnet"
