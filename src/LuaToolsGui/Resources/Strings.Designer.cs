@@ -134,6 +134,11 @@ public static class Strings
     public static string Sls_Status_NotLoaded => Get(nameof(Sls_Status_NotLoaded));
     public static string Sls_Status_InactiveMoon => Get(nameof(Sls_Status_InactiveMoon));
     public static string Sls_Banner_Switch => Get(nameof(Sls_Banner_Switch));
+    public static string Sls_Btn_Uninstall => Get(nameof(Sls_Btn_Uninstall));
+    public static string Sls_Uninstall_Title => Get(nameof(Sls_Uninstall_Title));
+    public static string Sls_Uninstall_Body => Get(nameof(Sls_Uninstall_Body));
+    public static string Sls_Uninstall_Done => Get(nameof(Sls_Uninstall_Done));
+    public static string Sls_Uninstall_Failed => Get(nameof(Sls_Uninstall_Failed));
     public static string Sls_Toast_Title => Get(nameof(Sls_Toast_Title));
     public static string Sls_Toast_Installed => Get(nameof(Sls_Toast_Installed));
     public static string Sls_Toast_Failed => Get(nameof(Sls_Toast_Failed));

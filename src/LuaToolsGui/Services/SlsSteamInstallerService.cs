@@ -42,6 +42,82 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
     public Task<Result> InstallMoonAsync(IProgress<double?>? progress = null, CancellationToken ct = default)
         => InstallMoonInternalAsync(progress, ct);
 
+    /// <summary>
+    /// Removes the shared <c>SLSsteam.so</c> and the launch wrappers that inject <c>LD_AUDIT</c>, so neither
+    /// AceSLS nor moon is active. Leaves <c>config.yaml</c> alone so a later reinstall keeps AdditionalApps.
+    /// </summary>
+    public Result Uninstall()
+    {
+        if (Platform.IsWindows)
+            return new Result(false, "SLSsteam is Linux-only.");
+
+        try
+        {
+            RemoveSteamWrappers();
+            // Drop the shim and any sibling binaries from the last install (e.g. pattern-refresh).
+            string dir = SlsSteamService.LibraryDir;
+            if (Directory.Exists(dir))
+            {
+                foreach (string file in Directory.EnumerateFiles(dir))
+                {
+                    try { File.Delete(file); } catch { /* best effort */ }
+                }
+            }
+
+            return File.Exists(SlsSteamService.SoPath)
+                ? new Result(false, "Could not remove SLSsteam.so (file still present).")
+                : new Result(true, null);
+        }
+        catch (Exception ex) { return new Result(false, ex.Message); }
+    }
+
+    /// <summary>Undo <see cref="EnsureSteamWrappers"/>: drop PATH shims and restore/remove patched .desktop files.</summary>
+    public static void RemoveSteamWrappers()
+    {
+        string wrapDir = Path.Combine(SlsSteamService.LibraryDir, "path");
+        string localBin = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin");
+
+        foreach (string exe in new[] { "steam", "steam-runtime", "steam-native" })
+        {
+            TryDeleteIfOurs(Path.Combine(wrapDir, exe));
+            TryDeleteIfOurs(Path.Combine(localBin, exe));
+        }
+
+        string apps = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "applications");
+        foreach (string name in new[] { "steam.desktop", "steam-native.desktop" })
+        {
+            string dest = Path.Combine(apps, name);
+            if (!File.Exists(dest) && !IsSymlink(dest)) continue;
+            try
+            {
+                // Read may follow a symlink into Steam's deb-installer tree; only remove if we patched it.
+                string text = File.ReadAllText(dest);
+                if (!text.Contains("LD_AUDIT=", StringComparison.Ordinal)) continue;
+                // Delete our real file (or a stale link) — never write through into deb-installer.
+                // Leaving the path missing lets Debian's /usr/games/steam recreate its normal symlink
+                // on the next launch; replacing it with the distro "Install Steam" stub would block that.
+                File.Delete(dest);
+            }
+            catch { /* best effort */ }
+        }
+    }
+
+    /// <summary>Delete a wrapper only if it looks like one we wrote (mentions LD_AUDIT / SLSsteam).</summary>
+    private static void TryDeleteIfOurs(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            string text = File.ReadAllText(path);
+            if (text.Contains("LD_AUDIT", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("SLSsteam", StringComparison.OrdinalIgnoreCase))
+                File.Delete(path);
+        }
+        catch { /* best effort */ }
+    }
+
     private async Task<Result> InstallAceAsync(IProgress<double?>? progress, CancellationToken ct)
     {
         if (Platform.IsWindows)
@@ -261,6 +337,13 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
     /// prefix any Exec= with <c>env …</c>, and also drop a <c>~/.local/bin/steam</c> shim so the
     /// bare <c>steam</c> inside that shell line resolves to a wrapped binary (PATH already prefers
     /// ~/.local/bin on most desktops).
+    /// <para>
+    /// Critical on Debian/Ubuntu: <c>/usr/games/steam</c> regenerates
+    /// <c>~/.steam/.../deb-installer/steam.desktop</c> from the proprietary launcher and then runs
+    /// <c>ln -fns</c> onto <c>~/.local/share/applications/steam.desktop</c> whenever that path is a
+    /// symlink or missing — which wipes any <c>LD_AUDIT</c> written through the link. A real file at
+    /// the destination is left alone, so we replace symlinks before writing.
+    /// </para>
     /// </remarks>
     public static void EnsureSteamWrappers()
     {
@@ -274,16 +357,33 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
 
         foreach (string name in new[] { "steam.desktop", "steam-native.desktop" })
         {
-            string system = Path.Combine("/usr/share/applications", name);
-            if (!File.Exists(system)) continue;
+            string? text = ReadDesktopTemplate(name);
+            if (text is null) continue;
             string dest = Path.Combine(apps, name);
-            string text = File.ReadAllText(system);
+
+            // Replace a Debian/Steam-managed symlink so WriteAllText cannot mutate the
+            // deb-installer copy (and so the next /usr/games/steam run won't clobber us).
+            try
+            {
+                if (IsSymlink(dest))
+                    File.Delete(dest);
+            }
+            catch { /* best effort */ }
+
             // Strip a prior LuaTools/AceSLS env prefix so re-runs stay idempotent.
             text = Regex.Replace(text,
                 @"(?m)^Exec=(?:env\s+(?:STEAM_FORCE_CLIENT=\S+\s+)?LD_AUDIT=\S+\s+)+",
                 "Exec=");
             text = Regex.Replace(text, @"(?m)^Exec=", $"Exec=env {envPrefix} ");
             File.WriteAllText(dest, text);
+            try
+            {
+                // KDE treats non-executable .desktop files in some paths as untrusted.
+                var mode = File.GetUnixFileMode(dest);
+                File.SetUnixFileMode(dest,
+                    mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+            }
+            catch { /* chmod best effort */ }
         }
 
         string wrapDir = Path.Combine(SlsSteamService.LibraryDir, "path");
@@ -305,6 +405,47 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
 
             WriteWrapper(Path.Combine(wrapDir, exe), script);
             WriteWrapper(Path.Combine(localBin, exe), script);
+        }
+    }
+
+    /// <summary>
+    /// Prefer Valve's proprietary launcher desktop (Name=Steam, absolute Exec) when present; fall
+    /// back to the distro <c>/usr/share/applications</c> entry ("Install Steam" on Debian).
+    /// </summary>
+    private static string? ReadDesktopTemplate(string name)
+    {
+        if (name == "steam.desktop")
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (string rel in new[]
+                     {
+                         Path.Combine(".steam", "steam", "deb-installer", "steam-launcher", "steam.desktop"),
+                         Path.Combine(".steam", "debian-installation", "deb-installer", "steam-launcher", "steam.desktop"),
+                     })
+            {
+                string launcher = Path.Combine(home, rel);
+                if (!File.Exists(launcher)) continue;
+                string text = File.ReadAllText(launcher);
+                // Same path rewrites Debian's /usr/games/steam applies before installing the link.
+                text = text.Replace("/usr/bin/steam", "/usr/games/steam", StringComparison.Ordinal);
+                text = Regex.Replace(text, @"(?m)^Exec=steam ", "Exec=/usr/games/steam ");
+                return text;
+            }
+        }
+
+        string system = Path.Combine("/usr/share/applications", name);
+        return File.Exists(system) ? File.ReadAllText(system) : null;
+    }
+
+    private static bool IsSymlink(string path)
+    {
+        try
+        {
+            return new FileInfo(path).LinkTarget is not null;
+        }
+        catch
+        {
+            return false;
         }
     }
 

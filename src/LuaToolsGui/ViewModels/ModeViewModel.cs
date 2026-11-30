@@ -63,12 +63,22 @@ public partial class ModeViewModel : ObservableObject
     [ObservableProperty] private string _slsStatusText = Resources.Strings.Sls_Status_NotInstalled;
     [ObservableProperty] private string _slsButtonText = Resources.Strings.Sls_Banner_Install;
     /// <summary>True when AceSLS vanilla is the active shim (library present and not moon).</summary>
-    [ObservableProperty] private bool _slsInstalled;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSlsInstallOnly))]
+    private bool _slsInstalled;
 
     [ObservableProperty] private string _moonStatusText = Resources.Strings.Moon_Status_NotInstalled;
     [ObservableProperty] private string _moonButtonText = Resources.Strings.Moon_Banner_Install;
     /// <summary>True when the installed <c>SLSsteam.so</c> is the slsteam-moon build.</summary>
-    [ObservableProperty] private bool _moonInstalled;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowMoonInstallOnly))]
+    private bool _moonInstalled;
+
+    /// <summary>Plain Install/Switch button for Ace (no uninstall flyout).</summary>
+    public bool ShowSlsInstallOnly => !SlsInstalled;
+
+    /// <summary>Plain Install/Switch button for moon (no uninstall flyout).</summary>
+    public bool ShowMoonInstallOnly => !MoonInstalled;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotBusy))]
@@ -154,6 +164,36 @@ public partial class ModeViewModel : ObservableObject
         {
             IsBusy = false;
             IsProgressIndeterminate = false;
+        }
+    }
+
+    /// <summary>Removes the active Linux loader so both Mode cards go inactive.</summary>
+    [RelayCommand]
+    private async Task UninstallLoader()
+    {
+        if (IsBusy || Platform.IsWindows || !_sls.IsLibraryInstalled) return;
+        if (!await Platform.ConfirmAsync(
+                Resources.Strings.Sls_Uninstall_Title,
+                Resources.Strings.Sls_Uninstall_Body, MessageKind.Warning))
+            return;
+
+        IsBusy = true;
+        try
+        {
+            var (ok, error) = await Task.Run(() => _slsInstaller.Uninstall());
+            _toast.Show(Resources.Strings.Sls_Uninstall_Title, ok
+                ? Resources.Strings.Sls_Uninstall_Done
+                : string.Format(Resources.Strings.Sls_Uninstall_Failed, error ?? ""), error: !ok);
+            RefreshLinuxLoaderStatus();
+            if (ok && SteamService.IsSteamRunning()
+                && await Platform.ConfirmAsync(
+                    Resources.Strings.Sls_Uninstall_Title,
+                    Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
+                await Task.Run(() => _steam.RestartSteam());
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 

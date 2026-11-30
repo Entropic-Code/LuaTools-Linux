@@ -65,10 +65,30 @@
                                        Text="{x:Static res:Strings.Sls_Mode_Subtitle}" />
                             <TextBlock Classes="tiny" Text="{Binding SlsStatusText}" />
                         </StackPanel>
+                        <!-- Install / Switch: plain button. Reinstall: same button + chevron menu. -->
                         <Button Grid.Column="1" VerticalAlignment="Center" MinWidth="110"
                                 Content="{Binding SlsButtonText}"
                                 Command="{Binding InstallSlsSteamCommand}"
-                                IsEnabled="{Binding NotBusy}" />
+                                IsEnabled="{Binding NotBusy}"
+                                IsVisible="{Binding ShowSlsInstallOnly}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding SlsInstalled}">
+                            <Button MinWidth="110"
+                                    Content="{Binding SlsButtonText}"
+                                    Command="{Binding InstallSlsSteamCommand}"
+                                    IsEnabled="{Binding NotBusy}" />
+                            <Button Padding="8,0" MinWidth="0"
+                                    IsEnabled="{Binding NotBusy}">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="{x:Static res:Strings.Sls_Btn_Uninstall}"
+                                                  Command="{Binding UninstallLoaderCommand}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                                <PathIcon Data="{StaticResource ChevronDown}" Width="12" Height="12" />
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
@@ -109,7 +129,26 @@
                         <Button Grid.Column="1" VerticalAlignment="Center" MinWidth="110"
                                 Content="{Binding MoonButtonText}"
                                 Command="{Binding InstallMoonCommand}"
-                                IsEnabled="{Binding NotBusy}" />
+                                IsEnabled="{Binding NotBusy}"
+                                IsVisible="{Binding ShowMoonInstallOnly}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding MoonInstalled}">
+                            <Button MinWidth="110"
+                                    Content="{Binding MoonButtonText}"
+                                    Command="{Binding InstallMoonCommand}"
+                                    IsEnabled="{Binding NotBusy}" />
+                            <Button Padding="8,0" MinWidth="0"
+                                    IsEnabled="{Binding NotBusy}">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="{x:Static res:Strings.Sls_Btn_Uninstall}"
+                                                  Command="{Binding UninstallLoaderCommand}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                                <PathIcon Data="{StaticResource ChevronDown}" Width="12" Height="12" />
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
