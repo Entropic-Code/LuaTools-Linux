@@ -156,7 +156,7 @@ public partial class HomeViewModel : ObservableObject
         await RefreshLibraryAsync();
     }
 
-    /// <summary>One-click SLSsteam install from the Home banner.</summary>
+    /// <summary>One-click loader install from the Home banner (slsteam-moon by default).</summary>
     [RelayCommand]
     private async Task InstallSls()
     {
@@ -164,12 +164,12 @@ public partial class HomeViewModel : ObservableObject
         IsInstallingSls = true;
         try
         {
-            var (ok, error) = await _slsInstaller.InstallAsync();
-            _toast.Show(Resources.Strings.Sls_Toast_Title, ok
-                ? Resources.Strings.Sls_Toast_Installed
-                : string.Format(Resources.Strings.Sls_Toast_Failed, error ?? ""), error: !ok);
+            var (ok, error) = await _slsInstaller.InstallMoonAsync();
+            _toast.Show(Resources.Strings.Moon_Toast_Title, ok
+                ? Resources.Strings.Moon_Toast_Installed
+                : string.Format(Resources.Strings.Moon_Toast_Failed, error ?? ""), error: !ok);
             if (ok && await Platform.ConfirmAsync(
-                    Resources.Strings.Sls_Toast_Title,
+                    Resources.Strings.Moon_Toast_Title,
                     Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
                 await Task.Run(() => _steam.RestartSteam());
         }

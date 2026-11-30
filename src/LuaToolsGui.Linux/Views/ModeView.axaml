@@ -72,7 +72,7 @@
                     </Grid>
                 </Border>
 
-                <!-- Linux: slsteam-moon (Steam sizes/downloads; optional, research before using) -->
+                <!-- Linux: slsteam-moon (Steam sizes/downloads; recommended over vanilla AceSLS) -->
                 <Border Classes="card mode" Classes.active="{Binding MoonInstalled}"
                         Margin="0,0,0,0" Padding="16,14"
                         IsVisible="{Binding ShowSlsSteam}">
@@ -96,10 +96,10 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                     <PathIcon Data="{StaticResource Star}" Width="12" Height="12"
-                                              Foreground="#FBBF24" VerticalAlignment="Center" />
-                                    <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#FBBF24"
+                                              Foreground="#60A5FA" VerticalAlignment="Center" />
+                                    <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#60A5FA"
                                                VerticalAlignment="Center"
-                                               Text="{x:Static res:Strings.Mode_Experimental}" />
+                                               Text="{x:Static res:Strings.Mode_Recommended}" />
                                 </StackPanel>
                             </StackPanel>
                             <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="560"
