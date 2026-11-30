@@ -92,7 +92,9 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Grid ColumnDefinitions="*,Auto">
+                                    <!-- Manifest FastFetch only — DLC uses Generate, not a source pick. -->
+                                    <Grid ColumnDefinitions="*,Auto"
+                                          IsVisible="{Binding !IsDlc}">
                                         <StackPanel Spacing="2" VerticalAlignment="Center">
                                             <TextBlock FontSize="13" FontWeight="SemiBold"
                                                        Text="{x:Static res:Strings.Add_FastFetch}" />
@@ -110,13 +112,99 @@
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <PathIcon Data="{StaticResource Downloads}" Width="14" Height="14"
                                                       VerticalAlignment="Center" />
-                                            <TextBlock Text="{x:Static res:Strings.Add_Fetch}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Static res:Strings.Add_Fetch}" VerticalAlignment="Center"
+                                                       IsVisible="{Binding !$parent[UserControl].((vm:DownloadViewModel)DataContext).IsChecking}" />
+                                            <TextBlock Text="{x:Static res:Strings.Add_Checking}" VerticalAlignment="Center"
+                                                       IsVisible="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).IsChecking}" />
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
                             </DataTemplate>
                         </ContentControl.ContentTemplate>
                     </ContentControl>
+                </StackPanel>
+
+                <!-- Fetch outcomes sit under Fetch (WPF order). Drop zone used to come first and hid
+                     DLC/errors below the fold so Fetch looked broken. -->
+                <StackPanel Spacing="10" Margin="0,14,0,0" IsVisible="{Binding HasDetails}">
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Error}"
+                               IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                    <!-- DLC. Content-driven so the card's bindings only exist while DlcInfo does;
+                         a plain Border bound to DlcInfo.* logged a null-path warning on every selection. -->
+                    <ContentControl Content="{Binding DlcInfo}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                                <Border Classes="card" Padding="14">
+                                    <StackPanel Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel>
+                                                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                                                <TextBlock Classes="tiny" Text="{Binding Type}" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="{x:Static res:Strings.Add_Available}"
+                                                    Command="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).GenerateDlcCommand}"
+                                                    IsEnabled="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).CanGenerateDlc}" />
+                                        </Grid>
+                                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Add_DlcHint}" />
+                                        <ItemsControl ItemsSource="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).DlcDepots}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                                                        <TextBlock Classes="tiny" Text="{Binding DepotId}" />
+                                                        <TextBlock Grid.Column="1" Classes="tiny" Text="{Binding Meta}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+
+                    <!-- Sources (base games) -->
+                    <Border Classes="card" IsVisible="{Binding HasSources}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_Depots}" />
+
+                            <ItemsControl ItemsSource="{Binding Sources}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Classes="tile" Margin="0,0,0,6" Padding="10,8">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <TextBlock Text="{Binding DisplayName}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" Margin="8,0" CornerRadius="6"
+                                                        Background="#1b2430" Padding="6,1"
+                                                        IsVisible="{Binding ShowStatus}">
+                                                    <TextBlock FontSize="10.5" Text="{Binding StatusLabel}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                                    <Button Content="{x:Static res:Strings.Add_Download}"
+                                                            Command="{Binding DownloadCommand}"
+                                                            IsEnabled="{Binding CanDownload}" />
+                                                    <Button Content="Discord"
+                                                            Command="{Binding OpenDiscordCommand}"
+                                                            IsVisible="{Binding NeedsKey}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Install status -->
+                    <Border Classes="card" IsVisible="{Binding HasInstallResult}" Padding="14">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding InstallStatus}" TextWrapping="Wrap" />
+                            <Button HorizontalAlignment="Left" Content="{x:Static res:Strings.Add_Reveal}"
+                                    Command="{Binding RevealInstalledCommand}" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- Featured strips (only while the page is idle) -->
@@ -190,88 +278,6 @@
                 <TextBlock Margin="0,20,0,8" FontSize="13" FontWeight="SemiBold"
                            Text="{x:Static res:Strings.Add_AlreadyHaveFiles}" />
                 <views:DropZone DataContext="{Binding Drop}" />
-
-                <!-- Where to fetch from, DLC helper and install result -->
-                <StackPanel Spacing="10" Margin="0,14,0,0" IsVisible="{Binding HasDetails}">
-
-                    <!-- DLC. Content-driven so the card's bindings only exist while DlcInfo does;
-                         a plain Border bound to DlcInfo.* logged a null-path warning on every selection. -->
-                    <ContentControl Content="{Binding DlcInfo}">
-                        <ContentControl.ContentTemplate>
-                            <DataTemplate>
-                                <Border Classes="card" Padding="14">
-                                    <StackPanel Spacing="6">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <StackPanel>
-                                                <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
-                                                <TextBlock Classes="tiny" Text="{Binding Type}" />
-                                            </StackPanel>
-                                            <Button Grid.Column="1" Content="{x:Static res:Strings.Add_Available}"
-                                                    Command="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).GenerateDlcCommand}"
-                                                    IsEnabled="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).CanGenerateDlc}" />
-                                        </Grid>
-                                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Add_DlcHint}" />
-                                        <ItemsControl ItemsSource="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).DlcDepots}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                                                        <TextBlock Classes="tiny" Text="{Binding DepotId}" />
-                                                        <TextBlock Grid.Column="1" Classes="tiny" Text="{Binding Meta}" />
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ContentControl.ContentTemplate>
-                    </ContentControl>
-
-                    <!-- Sources -->
-                    <Border Classes="card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_Depots}" />
-                            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Error}"
-                                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-                            <ItemsControl ItemsSource="{Binding Sources}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Classes="tile" Margin="0,0,0,6" Padding="10,8">
-                                            <Grid ColumnDefinitions="*,Auto,Auto">
-                                                <TextBlock Text="{Binding DisplayName}"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           VerticalAlignment="Center" />
-                                                <Border Grid.Column="1" Margin="8,0" CornerRadius="6"
-                                                        Background="#1b2430" Padding="6,1"
-                                                        IsVisible="{Binding ShowStatus}">
-                                                    <TextBlock FontSize="10.5" Text="{Binding StatusLabel}" />
-                                                </Border>
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                                                    <Button Content="{x:Static res:Strings.Add_Download}"
-                                                            Command="{Binding DownloadCommand}"
-                                                            IsEnabled="{Binding CanDownload}" />
-                                                    <Button Content="Discord"
-                                                            Command="{Binding OpenDiscordCommand}"
-                                                            IsVisible="{Binding NeedsKey}" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Install status -->
-                    <Border Classes="card" IsVisible="{Binding HasInstallResult}" Padding="14">
-                        <StackPanel Spacing="6">
-                            <TextBlock Text="{Binding InstallStatus}" TextWrapping="Wrap" />
-                            <Button HorizontalAlignment="Left" Content="{x:Static res:Strings.Add_Reveal}"
-                                    Command="{Binding RevealInstalledCommand}" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
 
             </StackPanel>
         </ScrollViewer>

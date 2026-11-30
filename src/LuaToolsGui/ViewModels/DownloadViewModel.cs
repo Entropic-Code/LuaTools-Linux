@@ -537,6 +537,12 @@ public partial class DownloadViewModel : ObservableObject
                 // Included depots first, then missing: mirrors the website ordering
                 foreach (var d in DlcInfo?.Depots.OrderByDescending(d => d.Included) ?? Enumerable.Empty<DlcDepot>())
                     DlcDepots.Add(d);
+
+                // FastFetch on a DLC means "add it now" — there is no source picker, only Generate.
+                if (FastFetch && CanGenerateDlc)
+                    await GenerateDlcAsync();
+                else if (DlcInfo is null)
+                    Error = Resources.Strings.Add_Err_Generic;
             }
             else
             {
