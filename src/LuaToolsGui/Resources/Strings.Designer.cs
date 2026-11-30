@@ -379,6 +379,8 @@ public static class Strings
     public static string Add_Status_InstallFailed => Get(nameof(Add_Status_InstallFailed));
     public static string Add_Status_AddedManifests => Get(nameof(Add_Status_AddedManifests));
     public static string Add_Status_AddedFetch => Get(nameof(Add_Status_AddedFetch));
+    public static string Add_Status_AddedDlc => Get(nameof(Add_Status_AddedDlc));
+    public static string Add_Status_AlreadyAddedDlc => Get(nameof(Add_Status_AlreadyAddedDlc));
     public static string Add_FastFetch => Get(nameof(Add_FastFetch));
     public static string Add_FastFetch_Hint => Get(nameof(Add_FastFetch_Hint));
     public static string Add_FastFetch_NoSource => Get(nameof(Add_FastFetch_NoSource));

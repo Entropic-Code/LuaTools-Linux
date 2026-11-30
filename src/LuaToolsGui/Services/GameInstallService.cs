@@ -57,7 +57,13 @@ public sealed partial class GameInstallService(
 
         List<LuaDepot> depots = ParseLua(luaPath, appId);
         if (depots.Count == 0)
-            return new Result(false, "The lua declares no depots to download.", null, 0, 0);
+        {
+            // DLC unlock luas often only declare addappid(appId[, …]) — the app key itself, which
+            // ParseLua skips — and no content depots. Ownership via SLSsteam is the whole job; Steam
+            // (or the base game) supplies the files. Treat that as success so LuaMount doesn't error-toast.
+            if (sls.IsAvailable) sls.AddApp(appId);
+            return new Result(true, null, null, 0, 0);
+        }
 
         // Manifests are what make an anonymous download possible: the lua's keys decrypt the chunks and
         // the manifest says which chunks exist. Steam's depotcache holds them when a source shipped them;

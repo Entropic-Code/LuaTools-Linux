@@ -431,6 +431,8 @@ This deletes the .lua files from Steam\config\stplug-in.</value></data>
   <data name="Add_Status_InstallFailed" xml:space="preserve"><value>Couldn't install {0} file(s). Close Steam (or use Restart Steam) and try again.</value></data>
   <data name="Add_Status_AddedManifests" xml:space="preserve"><value>Added {0}: lua + {1} manifest(s).</value></data>
   <data name="Add_Status_AddedFetch" xml:space="preserve"><value>Added {0}. Steam will fetch manifests.</value></data>
+  <data name="Add_Status_AddedDlc" xml:space="preserve"><value>Added {0}. DLC content will download on the next Steam launch (base game required).</value></data>
+  <data name="Add_Status_AlreadyAddedDlc" xml:space="preserve"><value>{0} is already added. DLC content downloads on the next Steam launch with the base game.</value></data>
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Auto-download from the first available source</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>No available sources found for this game</value></data>

@@ -532,6 +532,16 @@ public partial class DownloadViewModel : ObservableObject
                     Error = Resources.Strings.Add_Err_BaseGame;
                     return;
                 }
+
+                // Already in stplug-in: don't re-call Generate (network hang) on every Fetch.
+                if (FastFetch && _installer.ReadInstalledLua(Details.AppId) is not null)
+                {
+                    InstallFailed = false;
+                    InstallStatus = string.Format(
+                        Resources.Strings.Add_Status_AlreadyAddedDlc, Details.Name);
+                    return;
+                }
+
                 DlcInfo = await _api.GetDlcInfoAsync(Details.AppId.ToString(), Details.BaseAppId);
                 DlcDepots.Clear();
                 // Included depots first, then missing: mirrors the website ordering
@@ -715,6 +725,16 @@ public partial class DownloadViewModel : ObservableObject
 
         Error = null;
         LastDownload = null;
+
+        // Same short-circuit as Fetch+FastFetch: regenerating an already-installed unlock just burns
+        // the daily limit and waits on the network for no change.
+        if (_installer.ReadInstalledLua(Details.AppId) is not null)
+        {
+            InstallFailed = false;
+            InstallStatus = string.Format(Resources.Strings.Add_Status_AlreadyAddedDlc, Details.Name);
+            return;
+        }
+
         InstallStatus = null;
 
         long appId = Details.AppId;

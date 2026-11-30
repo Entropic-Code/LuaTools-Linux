@@ -68,10 +68,35 @@ public class ManifestJobFactory(
             Resources.Strings.Downloads_Kind_Dlc,
             covers.GetLocalPath(appId),
             (_, progress, ct) => api.GenerateDlcAsync(appId.ToString(), baseAppId, gameName, progress, ct),
-            (file, _, _) => Task.FromResult(InstallManifest(file, appId, title)),
+            (file, _, _) => Task.FromResult(InstallDlc(file, appId, title)),
             ConfirmAsync: null,
             OnFinished: onFinished,
             OnReveal: onReveal);
+    }
+
+    /// <summary>DLC unlock lua into stplug-in. Same install path as a bare manifest lua, with a DLC-specific
+    /// status line (content comes with the base game / next Steam launch, not as its own depot download).</summary>
+    private JobResult InstallDlc(DownloadedFile file, long appId, string gameName)
+    {
+        try
+        {
+            var result = IsZip(file.FilePath)
+                ? installer.InstallZip(file.FilePath, appId)
+                : installer.InstallLua(file.FilePath, appId);
+
+            if (result.Error is not null) return new JobResult(false, result.Error);
+            if (result.AnyFailed)
+                return new JobResult(false,
+                    string.Format(Resources.Strings.Add_Status_InstallFailed, result.Failed.Count));
+
+            return new JobResult(true,
+                string.Format(Resources.Strings.Add_Status_AddedDlc, gameName),
+                installer.ReadInstalledLua(appId));
+        }
+        finally
+        {
+            DeleteStaged(file.FilePath);
+        }
     }
 
     /// <summary>

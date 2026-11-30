@@ -37,6 +37,8 @@ public sealed class LuaMountService(
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(10);
     private readonly Dictionary<long, DateTime> _retryAt = [];
     private readonly HashSet<long> _installing = [];
+    /// <summary>Apps whose lua has no content depots (typical DLC unlock). Licensed only — don't remount.</summary>
+    private readonly HashSet<long> _licenseOnly = [];
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -65,7 +67,7 @@ public sealed class LuaMountService(
 
         foreach (var (appId, _) in LuaInstaller.EnumerateInstalled(dir).ToList())
         {
-            if (appId <= 0 || _installing.Contains(appId)) continue;
+            if (appId <= 0 || _installing.Contains(appId) || _licenseOnly.Contains(appId)) continue;
 
             var (licensed, licenseError) = sls.AddApp(appId);
             if (!licensed)
@@ -85,7 +87,14 @@ public sealed class LuaMountService(
                 try
                 {
                     var result = await install.InstallAsync(appId, null, ct: CancellationToken.None);
-                    if (result.Ok)
+                    if (result.Ok && result.DepotCount == 0)
+                    {
+                        // DLC unlock (or similar): lua has no content depots. Licensing was enough.
+                        _licenseOnly.Add(appId);
+                        _retryAt.Remove(appId);
+                        log.LogInformation("Licensed {AppId} with no content depots to mount", appId);
+                    }
+                    else if (result.Ok)
                     {
                         log.LogInformation("Mounted {AppId} ({Bytes} bytes)", appId, result.Bytes);
                         Show($"Added {appId}: installed and mounted. Restart Steam from LuaTools if it still says INSTALL.");
