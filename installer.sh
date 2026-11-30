@@ -12,7 +12,7 @@ set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT="$SRC_DIR/src/LuaToolsGui.Linux/LuaToolsGui.Linux.csproj"
-ICON_SRC="$SRC_DIR/src/LuaToolsGui/icon.ico"
+ICON_SRC="$SRC_DIR/src/LuaToolsGui.Linux/Assets/logo.png"
 
 PREFIX="${PREFIX:-$HOME/.local}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -141,26 +141,27 @@ EOF
 chmod 755 "$BIN_PATH"
 
 # ── icon + menu entry ───────────────────────────────────────────────────
-if command -v convert >/dev/null 2>&1; then
-    for size in 16 24 32 48 64 128 256; do
-        dir="$ICON_ROOT/${size}x${size}/apps"
-        mkdir -p "$dir"
-        convert "$ICON_SRC" -background none -resize "${size}x${size}" "$dir/luatools.png" 2>/dev/null || true
-    done
-fi
-
-ICON_NAME="luatools"
-[ -f "$ICON_ROOT/256x256/apps/luatools.png" ] || ICON_NAME="$ICON_SRC"
+# Mirror DesktopEntryService (the app rewrites the same entry on startup): a single 256×256
+# hicolor icon taken from logo.png, not the Windows icon.ico. Drop any sizes left by older
+# installers so the theme cannot fall back to a differently-sourced icon.
+rm -f "$ICON_ROOT"/*/apps/luatools.png
+mkdir -p "$ICON_ROOT/256x256/apps"
+cp "$ICON_SRC" "$ICON_ROOT/256x256/apps/luatools.png"
 
 cat > "$ENTRY" <<EOF
 [Desktop Entry]
 Type=Application
+Version=1.0
 Name=LuaTools
+GenericName=Steam lua manager
 Comment=Steam lua and manifest manager
-Exec="$BIN_PATH" %u
-Icon=$ICON_NAME
+Exec="$APP_DIR/LuaTools" %u
+TryExec=$APP_DIR/LuaTools
+Icon=luatools
 Terminal=false
+StartupNotify=false
 Categories=Game;Utility;
+Keywords=steam;lua;manifest;depot;
 StartupWMClass=LuaTools
 MimeType=x-scheme-handler/luatools;
 EOF
