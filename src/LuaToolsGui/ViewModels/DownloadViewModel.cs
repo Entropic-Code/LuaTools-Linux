@@ -89,6 +89,7 @@ public partial class DownloadViewModel : ObservableObject
     private readonly HardwareAppIdService _hardware;
     private readonly DownloadQueue _queue;
     private readonly ManifestJobFactory _jobs;
+    private readonly SidebarActivityService _activity;
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _detailsCts;
 
@@ -331,7 +332,7 @@ public partial class DownloadViewModel : ObservableObject
         AuthService auth, ToastService toast, LuaInstaller installer,
         SteamAppListCache appList, SteamAppInfoCache appInfo, SteamDepotInfo depotInfo,
         HardwareAppIdService hardware, DropInstallViewModel drop,
-        DownloadQueue queue, ManifestJobFactory jobs)
+        DownloadQueue queue, ManifestJobFactory jobs, SidebarActivityService activity)
     {
         _api = api;
         _hubcap = hubcap;
@@ -345,6 +346,7 @@ public partial class DownloadViewModel : ObservableObject
         _hardware = hardware;
         _queue = queue;
         _jobs = jobs;
+        _activity = activity;
         Drop = drop;
         _fastFetch = settings.FastFetch;
     }
@@ -523,6 +525,7 @@ public partial class DownloadViewModel : ObservableObject
         if (Details.IsDlc && await PromptSignInIfGuestAsync(Resources.Strings.Add_SignIn_Dlc)) return;
         ResetResults();
         IsChecking = true;
+        _activity.Begin("add-fetch");
         try
         {
             if (Details.IsDlc)
@@ -596,6 +599,7 @@ public partial class DownloadViewModel : ObservableObject
         }
         finally
         {
+            _activity.End("add-fetch");
             IsChecking = false;
         }
     }

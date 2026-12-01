@@ -13,6 +13,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>The first-run welcome overlay VM (hosted at the window root, shown via its IsOpen).</summary>
     public OnboardingViewModel Onboarding { get; }
 
+    /// <summary>Linux nav-pane progress strip (downloads / SLS / plugin). Bound from MainWindow.</summary>
+    public SidebarActivityService Activity { get; }
+
     /// <summary>App version shown in the nav pane footer, e.g. "v1.0.1". Read from the assembly.</summary>
     public string VersionLabel { get; } = $"v{ReadVersion()}";
 
@@ -39,11 +42,13 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isSigningIn;
     [ObservableProperty] private string? _signInError;
 
-    public MainViewModel(AuthService auth, SteamService steam, OnboardingViewModel onboarding)
+    public MainViewModel(AuthService auth, SteamService steam, OnboardingViewModel onboarding,
+        SidebarActivityService activity)
     {
         _auth = auth;
         _steam = steam;
         Onboarding = onboarding;
+        Activity = activity;
         _auth.AuthStateChanged += () => IsGuest = _auth.IsGuest;
     }
 

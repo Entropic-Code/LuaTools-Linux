@@ -14,7 +14,11 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="NoChrome"
         ExtendClientAreaTitleBarHeightHint="32"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True"
+        RenderOptions.BitmapInterpolationMode="HighQuality"
+        RenderOptions.EdgeMode="Antialias"
+        RenderOptions.TextRenderingMode="SubpixelAntialias">
 
     <Window.Styles>
         <Style Selector="Button.caption">
@@ -50,7 +54,9 @@
               Background="Transparent"
               PointerPressed="TitleBar_PointerPressed">
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,0,0" VerticalAlignment="Center">
-                <Image Width="16" Height="16" Source="avares://LuaTools/Assets/logo.png" Stretch="Uniform" />
+                <Image Width="16" Height="16" Source="avares://LuaTools/Assets/logo.png" Stretch="Uniform"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"
+                       RenderOptions.EdgeMode="Antialias" />
                 <TextBlock Text="LuaTools" FontSize="12" Foreground="#E5E7EB" VerticalAlignment="Center" />
             </StackPanel>
 
@@ -82,15 +88,25 @@
                                         Command="{Binding SignInCommand}"
                                         Content="{x:Static res:Strings.Nav_SignInDiscord}"
                                         IsVisible="{Binding !IsSigningIn}" />
-                                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsSigningIn}">
-                                    <ProgressBar Width="40" Height="3" IsIndeterminate="True" VerticalAlignment="Center" />
+                                <!-- Match Windows: spinner + "Waiting for browser", not a progress bar. -->
+                                <StackPanel Orientation="Horizontal" Spacing="8"
+                                            HorizontalAlignment="Center"
+                                            IsVisible="{Binding IsSigningIn}">
+                                    <PathIcon Classes="spinner" Data="{StaticResource Refresh}"
+                                              Width="14" Height="14" VerticalAlignment="Center" />
                                     <TextBlock Classes="tiny" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
                                                Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
                                 </StackPanel>
                                 <TextBlock Classes="tiny" Foreground="#f87171" TextWrapping="Wrap"
                                            Text="{Binding SignInError}"
                                            IsVisible="{Binding SignInError, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
                             </StackPanel>
+                            <!-- Downloads / SLS / plugin / fetch — not Discord sign-in. -->
+                            <ProgressBar Height="3" MinWidth="0" Maximum="100"
+                                         IsVisible="{Binding Activity.IsActive}"
+                                         Value="{Binding Activity.Progress}"
+                                         IsIndeterminate="{Binding Activity.IsIndeterminate}" />
                             <TextBlock Classes="tiny" TextTrimming="CharacterEllipsis"
                                        Text="{Binding FooterStatus}" ToolTip.Tip="{Binding FooterStatus}" />
                         </StackPanel>

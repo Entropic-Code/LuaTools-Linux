@@ -32,6 +32,7 @@ public partial class HomeViewModel : ObservableObject
     private readonly ToastService _toast;
     private readonly SlsSteamService _sls;
     private readonly SlsSteamInstallerService _slsInstaller;
+    private readonly SidebarActivityService _activity;
 
     /// <summary>Drag-and-drop installer shown on the page; refreshes the library after a drop.</summary>
     public DropInstallViewModel Drop { get; }
@@ -89,7 +90,7 @@ public partial class HomeViewModel : ObservableObject
     public HomeViewModel(SteamService steam, AuthService auth,
         SteamAppListCache appList, SteamAppInfoCache appInfo, CoverCache covers, DropInstallViewModel drop,
         UnlockerService unlocker, PluginInstallerService plugin, ToastService toast,
-        SlsSteamService sls, SlsSteamInstallerService slsInstaller)
+        SlsSteamService sls, SlsSteamInstallerService slsInstaller, SidebarActivityService activity)
     {
         _steam = steam;
         _auth = auth;
@@ -101,6 +102,7 @@ public partial class HomeViewModel : ObservableObject
         _toast = toast;
         _sls = sls;
         _slsInstaller = slsInstaller;
+        _activity = activity;
         Drop = drop;
         _auth.AuthStateChanged += RefreshAccount;
         // Library refresh on any install (drag-drop, plugin, Add page, Fixes) is driven by
@@ -131,15 +133,18 @@ public partial class HomeViewModel : ObservableObject
         IsInstallingPlugin = true;
         PluginStatusText = Resources.Strings.Plugin_Checking;
         PluginStatusColor = "#9ca3af";
+        _activity.Begin("home-plugin");
         try
         {
-            var (ok, error) = await _plugin.InstallAsync(progress: null);
+            var prog = new Progress<double?>(p => _activity.Report("home-plugin", p));
+            var (ok, error) = await _plugin.InstallAsync(progress: prog);
             _toast.Show(Resources.Strings.Plugin_Toast_Title, ok
                 ? Resources.Strings.Plugin_Toast_Installed
                 : string.Format(Resources.Strings.Plugin_Toast_InstallFailed, error), error: !ok);
         }
         finally
         {
+            _activity.End("home-plugin");
             IsInstallingPlugin = false;
             await RefreshPluginStatusAsync();
         }
@@ -162,9 +167,11 @@ public partial class HomeViewModel : ObservableObject
     {
         if (IsInstallingSls || Platform.IsWindows) return;
         IsInstallingSls = true;
+        _activity.Begin("home-sls");
         try
         {
-            var (ok, error) = await _slsInstaller.InstallMoonAsync();
+            var prog = new Progress<double?>(p => _activity.Report("home-sls", p));
+            var (ok, error) = await _slsInstaller.InstallMoonAsync(prog);
             _toast.Show(Resources.Strings.Moon_Toast_Title, ok
                 ? Resources.Strings.Moon_Toast_Installed
                 : string.Format(Resources.Strings.Moon_Toast_Failed, error ?? ""), error: !ok);
@@ -175,6 +182,7 @@ public partial class HomeViewModel : ObservableObject
         }
         finally
         {
+            _activity.End("home-sls");
             IsInstallingSls = false;
             RefreshSls();
             RefreshMode();

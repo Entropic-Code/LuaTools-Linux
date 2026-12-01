@@ -9,7 +9,11 @@
         Height="600"
         MinWidth="640"
         MinHeight="440"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        UseLayoutRounding="True"
+        RenderOptions.BitmapInterpolationMode="HighQuality"
+        RenderOptions.EdgeMode="Antialias"
+        RenderOptions.TextRenderingMode="SubpixelAntialias">
     <Grid RowDefinitions="Auto,*,Auto" Margin="16,10,16,16">
 
         <StackPanel Grid.Row="0">

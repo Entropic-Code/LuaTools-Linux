@@ -9,9 +9,15 @@
         ShowInTaskbar="False"
         SystemDecorations="None"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Background="{DynamicResource AppBackgroundBrush}"
+        UseLayoutRounding="True"
+        RenderOptions.BitmapInterpolationMode="HighQuality"
+        RenderOptions.EdgeMode="Antialias"
+        RenderOptions.TextRenderingMode="SubpixelAntialias">
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
-        <Image Width="84" Height="84" Source="avares://LuaTools/Assets/logo.png" />
+        <Image Width="84" Height="84" Source="avares://LuaTools/Assets/logo.png" Stretch="Uniform"
+               RenderOptions.BitmapInterpolationMode="HighQuality"
+               RenderOptions.EdgeMode="Antialias" />
         <TextBlock Text="LuaTools" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" />
         <StackPanel Width="190" Spacing="8">
             <ProgressBar IsIndeterminate="True" Height="3"

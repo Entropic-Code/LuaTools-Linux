@@ -22,10 +22,11 @@ public partial class OnboardingViewModel : ObservableObject
     private readonly ToastService _toast;
     private readonly SlsSteamInstallerService _slsInstaller;
     private readonly SlsSteamService _sls;
+    private readonly SidebarActivityService _activity;
 
     public OnboardingViewModel(AuthService auth, CacheService cache, SettingsService settings,
         UnlockerService unlocker, SteamService steam, PluginInstallerService installer, ToastService toast,
-        SlsSteamInstallerService slsInstaller, SlsSteamService sls)
+        SlsSteamInstallerService slsInstaller, SlsSteamService sls, SidebarActivityService activity)
     {
         _auth = auth;
         _cache = cache;
@@ -36,6 +37,7 @@ public partial class OnboardingViewModel : ObservableObject
         _toast = toast;
         _slsInstaller = slsInstaller;
         _sls = sls;
+        _activity = activity;
         _auth.AuthStateChanged += () => IsSignedIn = _auth.IsSignedIn;
         IsSignedIn = _auth.IsSignedIn;
         // Linux: offer SLSsteam instead of Windows unlocker/plugin choices.
@@ -118,6 +120,7 @@ public partial class OnboardingViewModel : ObservableObject
     {
         IsBusy = true;
         _toast.Show(Resources.Strings.Onboarding_Title, Resources.Strings.Onboarding_Applying);
+        _activity.Begin("onboarding");
         try
         {
             // Close Steam ONCE up front so installs run against a stopped Steam, then relaunch once.
@@ -133,7 +136,8 @@ public partial class OnboardingViewModel : ObservableObject
 
             if (installPlugin)
             {
-                var (ok, error) = await _installer.InstallAsync(null);
+                var prog = new Progress<double?>(p => _activity.Report("onboarding", p));
+                var (ok, error) = await _installer.InstallAsync(prog);
                 if (!ok)
                     _toast.Show(Resources.Strings.Onboarding_Title, error ?? "", error: true);
             }
@@ -141,7 +145,8 @@ public partial class OnboardingViewModel : ObservableObject
             if (installSls)
             {
                 // Default Linux loader is slsteam-moon so Steam can size/download content itself.
-                var (ok, error) = await _slsInstaller.InstallMoonAsync();
+                var prog = new Progress<double?>(p => _activity.Report("onboarding", p));
+                var (ok, error) = await _slsInstaller.InstallMoonAsync(prog);
                 if (!ok)
                     _toast.Show(Resources.Strings.Moon_Toast_Title,
                         string.Format(Resources.Strings.Moon_Toast_Failed, error ?? ""), error: true);
@@ -157,6 +162,7 @@ public partial class OnboardingViewModel : ObservableObject
         }
         finally
         {
+            _activity.End("onboarding");
             IsBusy = false;
             // Refresh the Home dashboard so the mode + plugin status tiles reflect what we just installed.
             if (RefreshHome is not null)

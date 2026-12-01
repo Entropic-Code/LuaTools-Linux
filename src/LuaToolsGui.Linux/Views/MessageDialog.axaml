@@ -6,7 +6,11 @@
         SizeToContent="Height"
         CanResize="False"
         ShowInTaskbar="False"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        UseLayoutRounding="True"
+        RenderOptions.BitmapInterpolationMode="HighQuality"
+        RenderOptions.EdgeMode="Antialias"
+        RenderOptions.TextRenderingMode="SubpixelAntialias">
     <StackPanel Margin="24" Spacing="14">
         <TextBlock x:Name="TitleText"
                    FontSize="16"

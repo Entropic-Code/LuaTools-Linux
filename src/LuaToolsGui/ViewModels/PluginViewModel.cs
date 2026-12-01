@@ -16,11 +16,16 @@ public partial class PluginViewModel : ObservableObject
 {
     private readonly PluginInstallerService _installer;
     private readonly ToastService _toast;
+    private readonly SidebarActivityService _activity;
 
-    public PluginViewModel(PluginInstallerService installer, ToastService toast)
+    private const string ActivityKey = "plugin";
+
+    public PluginViewModel(PluginInstallerService installer, ToastService toast,
+        SidebarActivityService activity)
     {
         _installer = installer;
         _toast = toast;
+        _activity = activity;
     }
 
     [ObservableProperty] private string _installedVersion = "—";
@@ -134,6 +139,7 @@ public partial class PluginViewModel : ObservableObject
     {
         if (p is null) { IsProgressIndeterminate = true; }
         else { IsProgressIndeterminate = false; Progress = p.Value * 100; }
+        _activity.Report(ActivityKey, p);
     });
 
     [RelayCommand]
@@ -145,6 +151,7 @@ public partial class PluginViewModel : ObservableObject
         IsBusy = true;
         IsProgressIndeterminate = true;
         Progress = 0;
+        _activity.Begin(ActivityKey);
         try
         {
             var (ok, error) = await _installer.InstallAsync(MakeProgress());
@@ -154,6 +161,7 @@ public partial class PluginViewModel : ObservableObject
         }
         finally
         {
+            _activity.End(ActivityKey);
             IsBusy = false;
             await RefreshAsync(force: true);
         }
@@ -167,6 +175,7 @@ public partial class PluginViewModel : ObservableObject
 
         IsBusy = true;
         IsProgressIndeterminate = true;
+        _activity.Begin(ActivityKey);
         try
         {
             var (ok, error) = await _installer.UninstallAsync();
@@ -176,6 +185,7 @@ public partial class PluginViewModel : ObservableObject
         }
         finally
         {
+            _activity.End(ActivityKey);
             IsBusy = false;
             await RefreshAsync(force: true);
         }
@@ -187,6 +197,7 @@ public partial class PluginViewModel : ObservableObject
         if (IsBusy) return;
         IsBusy = true;
         IsProgressIndeterminate = true;
+        _activity.Begin(ActivityKey);
         try
         {
             await RefreshAsync(force: true);
@@ -194,6 +205,10 @@ public partial class PluginViewModel : ObservableObject
                 _toast.Show(Resources.Strings.Plugin_Toast_Title,
                     UpdateAvailable ? Resources.Strings.Plugin_Toast_UpdateAvailable : Resources.Strings.Plugin_Toast_UpToDate);
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            _activity.End(ActivityKey);
+            IsBusy = false;
+        }
     }
 }

@@ -51,6 +51,9 @@ public partial class ModeViewModel : ObservableObject
     private readonly CloudRedirectService _cloudRedirect;
     private readonly SlsSteamService _sls;
     private readonly SlsSteamInstallerService _slsInstaller;
+    private readonly SidebarActivityService _activity;
+
+    private const string ActivityKey = "mode";
 
     public ObservableCollection<ModeCardViewModel> Cards { get; } = [];
 
@@ -95,7 +98,8 @@ public partial class ModeViewModel : ObservableObject
     private ModeCardViewModel? _pendingCard;
 
     public ModeViewModel(UnlockerService unlocker, ToastService toast, SteamService steam,
-        CloudRedirectService cloudRedirect, SlsSteamService sls, SlsSteamInstallerService slsInstaller)
+        CloudRedirectService cloudRedirect, SlsSteamService sls, SlsSteamInstallerService slsInstaller,
+        SidebarActivityService activity)
     {
         _unlocker = unlocker;
         _toast = toast;
@@ -103,23 +107,39 @@ public partial class ModeViewModel : ObservableObject
         _cloudRedirect = cloudRedirect;
         _sls = sls;
         _slsInstaller = slsInstaller;
+        _activity = activity;
+    }
+
+    private void StartActivity()
+    {
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        Progress = 0;
+        _activity.Begin(ActivityKey);
+    }
+
+    private IProgress<double?> ActivityProgress() => new Progress<double?>(p =>
+    {
+        IsProgressIndeterminate = p is null;
+        if (p is not null) Progress = p.Value * 100;
+        _activity.Report(ActivityKey, p);
+    });
+
+    private void EndActivity()
+    {
+        IsBusy = false;
+        IsProgressIndeterminate = false;
+        _activity.End(ActivityKey);
     }
 
     [RelayCommand]
     private async Task InstallSlsSteam()
     {
         if (IsBusy || Platform.IsWindows) return;
-        IsBusy = true;
-        IsProgressIndeterminate = true;
-        Progress = 0;
+        StartActivity();
         try
         {
-            var prog = new Progress<double?>(p =>
-            {
-                IsProgressIndeterminate = p is null;
-                if (p is not null) Progress = p.Value * 100;
-            });
-            var (ok, error) = await _slsInstaller.InstallAsync(prog);
+            var (ok, error) = await _slsInstaller.InstallAsync(ActivityProgress());
             _toast.Show(Resources.Strings.Sls_Toast_Title, ok
                 ? Resources.Strings.Sls_Toast_Installed
                 : string.Format(Resources.Strings.Sls_Toast_Failed, error ?? ""), error: !ok);
@@ -129,28 +149,17 @@ public partial class ModeViewModel : ObservableObject
                     Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
                 await Task.Run(() => _steam.RestartSteam());
         }
-        finally
-        {
-            IsBusy = false;
-            IsProgressIndeterminate = false;
-        }
+        finally { EndActivity(); }
     }
 
     [RelayCommand]
     private async Task InstallMoon()
     {
         if (IsBusy || Platform.IsWindows) return;
-        IsBusy = true;
-        IsProgressIndeterminate = true;
-        Progress = 0;
+        StartActivity();
         try
         {
-            var prog = new Progress<double?>(p =>
-            {
-                IsProgressIndeterminate = p is null;
-                if (p is not null) Progress = p.Value * 100;
-            });
-            var (ok, error) = await _slsInstaller.InstallMoonAsync(prog);
+            var (ok, error) = await _slsInstaller.InstallMoonAsync(ActivityProgress());
             _toast.Show(Resources.Strings.Moon_Toast_Title, ok
                 ? Resources.Strings.Moon_Toast_Installed
                 : string.Format(Resources.Strings.Moon_Toast_Failed, error ?? ""), error: !ok);
@@ -160,11 +169,7 @@ public partial class ModeViewModel : ObservableObject
                     Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
                 await Task.Run(() => _steam.RestartSteam());
         }
-        finally
-        {
-            IsBusy = false;
-            IsProgressIndeterminate = false;
-        }
+        finally { EndActivity(); }
     }
 
     /// <summary>Removes the active Linux loader so both Mode cards go inactive.</summary>
@@ -177,7 +182,7 @@ public partial class ModeViewModel : ObservableObject
                 Resources.Strings.Sls_Uninstall_Body, MessageKind.Warning))
             return;
 
-        IsBusy = true;
+        StartActivity();
         try
         {
             var (ok, error) = await Task.Run(() => _slsInstaller.Uninstall());
@@ -191,10 +196,7 @@ public partial class ModeViewModel : ObservableObject
                     Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
                 await Task.Run(() => _steam.RestartSteam());
         }
-        finally
-        {
-            IsBusy = false;
-        }
+        finally { EndActivity(); }
     }
 
     private void RefreshLinuxLoaderStatus()

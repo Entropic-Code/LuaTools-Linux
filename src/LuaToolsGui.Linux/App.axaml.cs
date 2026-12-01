@@ -123,6 +123,7 @@ public partial class App : Application
                 services.AddSingleton<UpdateService>();
                 services.AddSingleton<LuaToolsGui.Services.Downloads.DownloadQueue>();
                 services.AddHostedService(sp => sp.GetRequiredService<LuaToolsGui.Services.Downloads.DownloadQueue>());
+                services.AddSingleton<SidebarActivityService>();
                 services.AddSingleton<LuaToolsGui.Services.Downloads.ManifestJobFactory>();
                 services.AddSingleton<PluginAddService>();
                 services.AddSingleton<HttpServerService>();

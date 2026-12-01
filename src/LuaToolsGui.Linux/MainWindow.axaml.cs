@@ -146,7 +146,9 @@ public partial class MainWindow : Window
                 Width = 16,
                 Height = 16,
                 VerticalAlignment = VerticalAlignment.Center,
+                UseLayoutRounding = true,
             };
+            RenderOptions.SetEdgeMode(icon, EdgeMode.Antialias);
 
             var row = new StackPanel
             {
