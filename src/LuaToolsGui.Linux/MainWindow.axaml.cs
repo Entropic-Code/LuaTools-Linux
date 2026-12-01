@@ -52,6 +52,14 @@ public partial class MainWindow : Window
         TrySetIcon();
         BuildNav();
         Closing += OnWindowClosing;
+        // Square window surface + opaque Background was bleeding pane color past the rounded chrome.
+        // Keep the window transparent and square-off the chrome when maximized (Win11 does the same).
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property.Name != nameof(WindowState)) return;
+            if (this.FindControl<Border>("WindowChrome") is { } chrome)
+                chrome.CornerRadius = WindowState == WindowState.Maximized ? default : new CornerRadius(8);
+        };
 
         // Avalonia's FreeDesktop tray create can NRE inside D-Bus EmitNewTitle on some sessions; that
         // fault is posted to the UI thread asynchronously and would kill the whole app if unhandled.
@@ -147,6 +155,8 @@ public partial class MainWindow : Window
                 Height = 16,
                 VerticalAlignment = VerticalAlignment.Center,
                 UseLayoutRounding = true,
+                // Match Windows Fluent nav: bright white glyphs, not muted gray.
+                Foreground = Brushes.White,
             };
             RenderOptions.SetEdgeMode(icon, EdgeMode.Antialias);
 
@@ -158,7 +168,12 @@ public partial class MainWindow : Window
                 Children =
                 {
                     icon,
-                    new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center },
+                    new TextBlock
+                    {
+                        Text = label,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = Brushes.White,
+                    },
                 },
             };
 

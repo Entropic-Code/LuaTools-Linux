@@ -9,11 +9,12 @@
         Height="720"
         MinWidth="760"
         MinHeight="560"
-        Background="{DynamicResource AppBackgroundBrush}"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
         SystemDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="NoChrome"
-        ExtendClientAreaTitleBarHeightHint="32"
+        ExtendClientAreaTitleBarHeightHint="40"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True"
         RenderOptions.BitmapInterpolationMode="HighQuality"
@@ -21,10 +22,11 @@
         RenderOptions.TextRenderingMode="SubpixelAntialias">
 
     <Window.Styles>
+        <!-- Win11 caption hit targets — taller title bar so these fit cleanly. -->
         <Style Selector="Button.caption">
             <Setter Property="Width" Value="46" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="MinHeight" Value="40" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -37,7 +39,7 @@
             <Setter Property="Background" Value="#C42B1C" />
         </Style>
         <Style Selector="Button.caption Path">
-            <Setter Property="Stroke" Value="#E5E7EB" />
+            <Setter Property="Stroke" Value="#FFFFFF" />
             <Setter Property="StrokeThickness" Value="1" />
             <Setter Property="Stretch" Value="None" />
         </Style>
@@ -46,90 +48,123 @@
         </Style>
     </Window.Styles>
 
-    <Grid RowDefinitions="32,*">
-        <!-- Custom title bar (the WPF client extends into its Fluent TitleBar). -->
-        <Grid Grid.Row="0"
-              x:Name="TitleBar"
-              ColumnDefinitions="Auto,*,Auto"
-              Background="Transparent"
-              PointerPressed="TitleBar_PointerPressed">
-            <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,0,0" VerticalAlignment="Center">
-                <Image Width="16" Height="16" Source="avares://LuaTools/Assets/logo.png" Stretch="Uniform"
-                       RenderOptions.BitmapInterpolationMode="HighQuality"
-                       RenderOptions.EdgeMode="Antialias" />
-                <TextBlock Text="LuaTools" FontSize="12" Foreground="#E5E7EB" VerticalAlignment="Center" />
-            </StackPanel>
-
-            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Classes="caption" Click="Minimize_Click" ToolTip.Tip="Minimize">
-                    <Path Data="M0,5 L10,5" />
-                </Button>
-                <Button Classes="caption" Click="Maximize_Click" ToolTip.Tip="Maximize">
-                    <Path Data="M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z" />
-                </Button>
-                <Button Classes="caption close" Click="Close_Click" ToolTip.Tip="Close">
-                    <Path Data="M0.5,0.5 L9.5,9.5 M9.5,0.5 L0.5,9.5" />
-                </Button>
-            </StackPanel>
-        </Grid>
-
-        <Grid Grid.Row="1" ColumnDefinitions="190,*">
-            <Border Background="{DynamicResource PaneBackgroundBrush}"
-                    BorderBrush="{DynamicResource DividerBrush}"
-                    BorderThickness="0,0,1,0">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom">
-                        <Border Height="1" Margin="0,6" Background="{DynamicResource DividerBrush}" />
-                        <StackPanel x:Name="FooterNav" Spacing="2" Margin="8,0" />
-                        <StackPanel Margin="14,8,10,10" Spacing="8">
-                            <StackPanel Spacing="6" IsVisible="{Binding IsGuest}">
-                                <Button Classes="accent"
-                                        HorizontalAlignment="Stretch"
-                                        Command="{Binding SignInCommand}"
-                                        Content="{x:Static res:Strings.Nav_SignInDiscord}"
-                                        IsVisible="{Binding !IsSigningIn}" />
-                                <!-- Match Windows: spinner + "Waiting for browser", not a progress bar. -->
-                                <StackPanel Orientation="Horizontal" Spacing="8"
-                                            HorizontalAlignment="Center"
-                                            IsVisible="{Binding IsSigningIn}">
-                                    <PathIcon Classes="spinner" Data="{StaticResource Refresh}"
-                                              Width="14" Height="14" VerticalAlignment="Center" />
-                                    <TextBlock Classes="tiny" VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis"
-                                               Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
-                                </StackPanel>
-                                <TextBlock Classes="tiny" Foreground="#f87171" TextWrapping="Wrap"
-                                           Text="{Binding SignInError}"
-                                           IsVisible="{Binding SignInError, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
-                            </StackPanel>
-                            <!-- Downloads / SLS / plugin / fetch — not Discord sign-in. -->
-                            <ProgressBar Height="3" MinWidth="0" Maximum="100"
-                                         IsVisible="{Binding Activity.IsActive}"
-                                         Value="{Binding Activity.Progress}"
-                                         IsIndeterminate="{Binding Activity.IsIndeterminate}" />
-                            <TextBlock Classes="tiny" TextTrimming="CharacterEllipsis"
-                                       Text="{Binding FooterStatus}" ToolTip.Tip="{Binding FooterStatus}" />
-                        </StackPanel>
+    <!--
+      Transparent window + clipped chrome = all 4 corners round with no pane-color bleed.
+      Content is flush to the right/bottom/top-of-body; only its top-LEFT radius forms the L-turn.
+    -->
+    <Border x:Name="WindowChrome"
+            CornerRadius="8"
+            ClipToBounds="True"
+            Background="{DynamicResource PaneBackgroundBrush}">
+        <Grid>
+            <Grid RowDefinitions="40,*">
+                <Grid x:Name="TitleBar"
+                      ColumnDefinitions="Auto,*,Auto"
+                      Background="Transparent"
+                      PointerPressed="TitleBar_PointerPressed">
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <Image Width="16" Height="16" Source="avares://LuaTools/Assets/logo.png" Stretch="Uniform"
+                               RenderOptions.BitmapInterpolationMode="HighQuality"
+                               RenderOptions.EdgeMode="Antialias" />
+                        <TextBlock Text="LuaTools" FontSize="12" Foreground="#FFFFFF" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <ScrollViewer Margin="0,38,0,0" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="NavList" Spacing="2" Margin="8,0" />
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Classes="caption" Click="Minimize_Click" ToolTip.Tip="Minimize">
+                            <Path Data="M0,5 L10,5" />
+                        </Button>
+                        <Button Classes="caption" Click="Maximize_Click" ToolTip.Tip="Maximize">
+                            <Path Data="M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z" />
+                        </Button>
+                        <Button Classes="caption close" Click="Close_Click" ToolTip.Tip="Close">
+                            <Path Data="M0.5,0.5 L9.5,9.5 M9.5,0.5 L0.5,9.5" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
 
-            <ContentControl Grid.Column="1" x:Name="PageHost" />
+                <Grid Grid.Row="1" ColumnDefinitions="190,*">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom">
+                            <Border Height="1" Margin="12,6" Background="{DynamicResource DividerBrush}" />
+                            <StackPanel x:Name="FooterNav" Spacing="2" Margin="8,0" />
+                            <StackPanel Margin="14,8,10,10" Spacing="8">
+                                <StackPanel Spacing="6" IsVisible="{Binding IsGuest}">
+                                    <Button Classes="accent"
+                                            HorizontalAlignment="Stretch"
+                                            Command="{Binding SignInCommand}"
+                                            Content="{x:Static res:Strings.Nav_SignInDiscord}"
+                                            IsVisible="{Binding !IsSigningIn}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8"
+                                                HorizontalAlignment="Center"
+                                                IsVisible="{Binding IsSigningIn}">
+                                        <PathIcon Classes="spinner" Data="{StaticResource Refresh}"
+                                                  Width="14" Height="14" VerticalAlignment="Center" />
+                                        <TextBlock Classes="tiny" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
+                                    </StackPanel>
+                                    <TextBlock Classes="tiny" Foreground="#f87171" TextWrapping="Wrap"
+                                               Text="{Binding SignInError}"
+                                               IsVisible="{Binding SignInError, Converter={x:Static conv:ObjectConverters.IsNotNull}}" />
+                                </StackPanel>
+                                <ProgressBar Height="3" MinWidth="0" Maximum="100"
+                                             IsVisible="{Binding Activity.IsActive}"
+                                             Value="{Binding Activity.Progress}"
+                                             IsIndeterminate="{Binding Activity.IsIndeterminate}" />
+                                <TextBlock Classes="tiny" TextTrimming="CharacterEllipsis"
+                                           Foreground="#9CA3AF"
+                                           Text="{Binding FooterStatus}" ToolTip.Tip="{Binding FooterStatus}" />
+                            </StackPanel>
+                        </StackPanel>
 
-            <!-- First-run welcome overlay (last child = top Z-order) -->
-            <!-- DataContext is the OnboardingViewModel here, so the flag binds directly. Binding
-                 "Onboarding.IsOpen" from this element looked the property up on the onboarding VM and
-                 silently failed, leaving the overlay permanently on top. -->
-            <views:OnboardingView Grid.ColumnSpan="2"
-                                  DataContext="{Binding Onboarding}"
+                        <ScrollViewer Margin="0,4,0,0" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="NavList" Spacing="2" Margin="8,0" />
+                        </ScrollViewer>
+                    </DockPanel>
+
+                    <!--
+                      Only the top-left corner is rounded (the L into the title/pane chrome).
+                      Top / right / bottom edges are flush with the window — not a floating card.
+                    -->
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource AppBackgroundBrush}"
+                            CornerRadius="8,0,0,0"
+                            ClipToBounds="True">
+                        <Grid>
+                            <ContentControl x:Name="PageHost" />
+
+                            <ItemsControl x:Name="ToastHost"
+                                          Margin="0,0,20,16"
+                                          HorizontalAlignment="Right"
+                                          VerticalAlignment="Bottom">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Classes="toast" Classes.error="{Binding Error}" Margin="0,6,0,0">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock FontWeight="SemiBold" Text="{Binding Title}" />
+                                                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Message}" />
+                                                <Button Classes="accent" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                                        Content="{Binding ActionLabel}"
+                                                        Command="{Binding ActionCommand}"
+                                                        IsVisible="{Binding HasAction}" />
+                                                <Button HorizontalAlignment="Right" Padding="6,2" FontSize="11"
+                                                        Content="Dismiss"
+                                                        Click="ToastClose_Click"
+                                                        Tag="{Binding}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <views:OnboardingView DataContext="{Binding Onboarding}"
                                   IsVisible="{Binding IsOpen}" />
 
-            <!-- The window has no system frame (custom title bar only), so the edges are resize grips. -->
-            <Grid Grid.RowSpan="2" ZIndex="99">
+            <Grid ZIndex="99">
                 <Border Height="5" VerticalAlignment="Top" Background="Transparent"
                         Cursor="TopSide" Tag="North" PointerPressed="ResizeGrip_Pressed" />
                 <Border Height="5" VerticalAlignment="Bottom" Background="Transparent"
@@ -151,31 +186,6 @@
                         Background="Transparent" Cursor="BottomRightCorner" Tag="SouthEast"
                         PointerPressed="ResizeGrip_Pressed" />
             </Grid>
-
-            <ItemsControl x:Name="ToastHost"
-                          Grid.Column="1"
-                          Margin="0,0,20,16"
-                          HorizontalAlignment="Right"
-                          VerticalAlignment="Bottom">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Classes="toast" Classes.error="{Binding Error}" Margin="0,6,0,0">
-                            <StackPanel Spacing="4">
-                                <TextBlock FontWeight="SemiBold" Text="{Binding Title}" />
-                                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Message}" />
-                                <Button Classes="accent" HorizontalAlignment="Left" Margin="0,4,0,0"
-                                        Content="{Binding ActionLabel}"
-                                        Command="{Binding ActionCommand}"
-                                        IsVisible="{Binding HasAction}" />
-                                <Button HorizontalAlignment="Right" Padding="6,2" FontSize="11"
-                                        Content="Dismiss"
-                                        Click="ToastClose_Click"
-                                        Tag="{Binding}" />
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
         </Grid>
-    </Grid>
+    </Border>
 </Window>

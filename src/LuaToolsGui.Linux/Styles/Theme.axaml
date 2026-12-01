@@ -6,12 +6,14 @@
         <!-- The reference windows sit on Windows 11 Mica, which tints the whole client from the
              wallpaper: a blue-grey top that warms towards the bottom. Pages have no background of
              their own, so this gradient is what they paint. -->
+        <!-- Content frame: a touch lighter than the pane so the L-turn reads (Windows Fluent look).
+             Pane stays the original mica strip — do not darken it. -->
         <LinearGradientBrush x:Key="AppBackgroundBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-            <GradientStop Offset="0" Color="#1A212C" />
-            <GradientStop Offset="0.06" Color="#1C2127" />
-            <GradientStop Offset="0.16" Color="#25282C" />
-            <GradientStop Offset="0.55" Color="#272829" />
-            <GradientStop Offset="1" Color="#2A2825" />
+            <GradientStop Offset="0" Color="#1E252F" />
+            <GradientStop Offset="0.06" Color="#21262C" />
+            <GradientStop Offset="0.16" Color="#292B2F" />
+            <GradientStop Offset="0.55" Color="#2B2B2C" />
+            <GradientStop Offset="1" Color="#2D2B28" />
         </LinearGradientBrush>
         <LinearGradientBrush x:Key="PaneBackgroundBrush" StartPoint="0%,0%" EndPoint="0%,100%">
             <GradientStop Offset="0" Color="#171D27" />
@@ -243,18 +245,18 @@
         <Setter Property="MinHeight" Value="32" />
     </Style>
 
-    <!-- Nav rail entry. The template owns the selection pill + accent bar. -->
+    <!-- Nav rail — mirror WPF-UI NavigationViewItem sizing/colors from the Windows client. -->
     <Style Selector="Button.nav">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="Height" Value="32" />
-        <Setter Property="MinHeight" Value="32" />
-        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="12,0,12,0" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="#E5E7EB" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
         <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="Template">
             <ControlTemplate>
                 <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
@@ -263,7 +265,7 @@
                                 Width="3" Height="16"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center"
-                                CornerRadius="2"
+                                CornerRadius="1.5"
                                 Background="{DynamicResource NavIndicatorBrush}"
                                 IsVisible="False"
                                 Margin="0" />
@@ -280,11 +282,11 @@
     </Style>
 
     <Style Selector="Button.nav:pointerover">
-        <Setter Property="Background" Value="#0AFFFFFF" />
+        <Setter Property="Background" Value="#0FFFFFFF" />
     </Style>
 
     <Style Selector="Button.nav.active">
-        <Setter Property="Background" Value="#0FFFFFFF" />
+        <Setter Property="Background" Value="#15FFFFFF" />
         <Setter Property="Foreground" Value="#FFFFFF" />
     </Style>
 
@@ -295,11 +297,17 @@
     <Style Selector="Button.nav PathIcon">
         <Setter Property="Width" Value="16" />
         <Setter Property="Height" Value="16" />
-        <Setter Property="Foreground" Value="#D1D5DB" />
+        <Setter Property="Foreground" Value="#FFFFFF" />
     </Style>
 
     <Style Selector="Button.nav.active PathIcon">
         <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+
+    <Style Selector="Button.nav TextBlock">
+        <Setter Property="Foreground" Value="#FFFFFF" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
     <!-- Round tag/filter chip (Fixes tag row, pager numbers). -->
