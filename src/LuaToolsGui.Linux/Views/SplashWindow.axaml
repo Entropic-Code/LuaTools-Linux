@@ -9,22 +9,28 @@
         ShowInTaskbar="False"
         SystemDecorations="None"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource AppBackgroundBrush}"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
         UseLayoutRounding="True"
         RenderOptions.BitmapInterpolationMode="HighQuality"
         RenderOptions.EdgeMode="Antialias"
         RenderOptions.TextRenderingMode="SubpixelAntialias">
-    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
-        <Image Width="84" Height="84" Source="avares://LuaTools/Assets/logo.png" Stretch="Uniform"
-               RenderOptions.BitmapInterpolationMode="HighQuality"
-               RenderOptions.EdgeMode="Antialias" />
-        <TextBlock Text="LuaTools" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" />
-        <StackPanel Width="190" Spacing="8">
-            <ProgressBar IsIndeterminate="True" Height="3"
-                         Foreground="{DynamicResource AccentButtonBrush}"
-                         Background="#1FFFFFFF" />
-            <TextBlock Classes="tiny" HorizontalAlignment="Center"
-                       Text="{x:Static res:Strings.Common_Loading}" />
+    <!-- Same chrome trick as MainWindow: transparent surface + clipped fill so all 4 corners round. -->
+    <Border CornerRadius="8" ClipToBounds="True"
+            Background="{DynamicResource AppBackgroundBrush}">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14" Margin="24">
+            <Image Width="84" Height="84" Source="avares://LuaTools/Assets/logo.png" Stretch="Uniform"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"
+                   RenderOptions.EdgeMode="Antialias" />
+            <TextBlock Text="LuaTools" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" />
+            <StackPanel Width="190" Spacing="8">
+                <!-- Indeterminate: animates only while the UI thread is free (see App.StartDesktopAsync). -->
+                <ProgressBar IsIndeterminate="True" Height="3" MinWidth="0"
+                             Foreground="{DynamicResource AccentButtonBrush}"
+                             Background="#1FFFFFFF" />
+                <TextBlock Classes="tiny" HorizontalAlignment="Center"
+                           Text="{x:Static res:Strings.Common_Loading}" />
+            </StackPanel>
         </StackPanel>
-    </StackPanel>
+    </Border>
 </Window>

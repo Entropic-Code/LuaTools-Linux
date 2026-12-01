@@ -67,10 +67,34 @@ public partial class App : Application
             Console.WriteLine($"[startup] {line}");
     }
 
-    private void StartDesktop(IClassicDesktopStyleApplicationLifetime desktop)
+    private void StartDesktop(IClassicDesktopStyleApplicationLifetime desktop) =>
+        _ = StartDesktopAsync(desktop);
+
+    /// <summary>
+    /// Builds and starts the DI host off the UI thread. Doing that work on the dispatcher (as we used
+    /// to) can stall for many seconds — startup.log has seen ~13s — which freezes the splash's
+    /// indeterminate ProgressBar so it looks stuck at empty/"zero".
+    /// </summary>
+    private async Task StartDesktopAsync(IClassicDesktopStyleApplicationLifetime desktop)
     {
         TraceStartup("setup begin");
-        _host = Host.CreateDefaultBuilder()
+        try
+        {
+            _host = await Task.Run(BuildHost).ConfigureAwait(false);
+            await Task.Run(() => _host.Start()).ConfigureAwait(false);
+            TraceStartup("host started");
+        }
+        catch (Exception ex)
+        {
+            StartupLog.Write($"setup failed: {ex}");
+            throw;
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() => FinishDesktopOnUi(desktop));
+    }
+
+    private static IHost BuildHost() =>
+        Host.CreateDefaultBuilder()
             .ConfigureServices(services =>
             {
                 services.AddSingleton<SettingsService>();
@@ -149,6 +173,8 @@ public partial class App : Application
             })
             .Build();
 
+    private void FinishDesktopOnUi(IClassicDesktopStyleApplicationLifetime desktop)
+    {
         Services = _host.Services;
 
         var dns = Services.GetRequiredService<SettingsService>();
@@ -167,8 +193,7 @@ public partial class App : Application
             LuaToolsGui.Services.Downloads.HttpFileDownloader.SweepStale();
         });
 
-        _host.Start();
-        TraceStartup("host started");
+        // Host already built + started off the UI thread in StartDesktopAsync.
 
         // Every Steam launch this app performs re-writes the lua depot keys into config.vdf: Steam only
         // reads that file at start, and drops unknown edits when it rewrites on exit. Restart paths stop
