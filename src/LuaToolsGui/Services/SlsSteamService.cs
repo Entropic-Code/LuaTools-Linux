@@ -227,17 +227,40 @@ public sealed partial class SlsSteamService
                     if (name.Contains("moon", StringComparison.OrdinalIgnoreCase)) return true;
                     try
                     {
-                        using var fs = File.OpenRead(path);
-                        var buffer = new byte[Math.Min(4 * 1024 * 1024, (int)Math.Min(int.MaxValue, fs.Length))];
-                        int read = fs.Read(buffer, 0, buffer.Length);
-                        if (System.Text.Encoding.ASCII.GetString(buffer, 0, read)
-                            .Contains("slsteam-moon", StringComparison.OrdinalIgnoreCase)) return true;
+                        if (FileContains(path, "slsteam-moon")) return true;
                     }
                     catch { /* unreadable binary: just not evidence of moon */ }
                 }
             }
             catch { /* detection is a nicety, never a startup risk */ }
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Streams <paramref name="path"/> looking for an ASCII marker. Moon's build embeds
+    /// <c>slsteam-moon</c> well past the first few megabytes (v3.0 has it at ~12 MB), so reading a
+    /// fixed-size head misses it and the loader looks like vanilla AceSLS.
+    /// </summary>
+    private static bool FileContains(string path, string marker)
+    {
+        const int chunkSize = 1 << 20;
+        byte[] buffer = new byte[chunkSize + marker.Length - 1];
+        using var fs = File.OpenRead(path);
+
+        int carry = 0;
+        while (true)
+        {
+            int read = fs.Read(buffer, carry, chunkSize);
+            if (read == 0) return false;
+
+            int total = carry + read;
+            if (Encoding.ASCII.GetString(buffer, 0, total)
+                .Contains(marker, StringComparison.OrdinalIgnoreCase)) return true;
+
+            // Keep the tail so a marker split across two chunks is still found.
+            carry = Math.Min(marker.Length - 1, total);
+            Buffer.BlockCopy(buffer, total - carry, buffer, 0, carry);
         }
     }
 
