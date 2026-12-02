@@ -148,17 +148,33 @@ public static partial class Platform
                 return;
             }
 
+            string exe = Environment.ProcessPath ?? "";
+            if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) return;
+
+            // Same Exec rules as the menu entry: a framework-dependent build (./run.sh Debug) needs
+            // DOTNET_ROOT baked into Exec, because autostart inherits no shell environment. Without it
+            // the session launch exits immediately with "You must install .NET…".
+            string exec = DesktopEntryService.RuntimeEnvironmentPrefix() + $"\"{exe}\"";
+            if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+                && typeof(Platform).Assembly.Location is { Length: > 0 } assembly)
+                exec += $" \"{assembly}\"";
+            exec += " --minimized";
+
             Directory.CreateDirectory(dir);
-            string exe = Environment.ProcessPath ?? "LuaTools";
-            File.WriteAllText(file, $"""
+            File.WriteAllText(file,
+                $"""
                 [Desktop Entry]
                 Type=Application
+                Version=1.0
                 Name=LuaTools
                 Comment=Steam lua/manifest manager
-                Exec="{exe}" --minimized
+                Exec={exec}
+                TryExec={exe}
                 Terminal=false
+                StartupNotify=false
+                StartupWMClass=LuaTools
                 X-GNOME-Autostart-enabled=true
-                """);
+                """ + "\n");
         }
         catch { /* autostart dir not writable: the setting is still saved */ }
     }

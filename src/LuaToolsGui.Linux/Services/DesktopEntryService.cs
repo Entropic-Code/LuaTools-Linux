@@ -81,7 +81,8 @@ public static class DesktopEntryService
 
     /// <summary>
     /// `env DOTNET_ROOT="…" ` for a framework-dependent build, or empty when the runtime is bundled.
-    /// A desktop file (menu entry, URL handler) inherits no environment, so the root must be in Exec.
+    /// A desktop file (menu entry, URL handler, autostart) inherits no environment, so the root must
+    /// be in Exec — otherwise session autostart dies with "You must install .NET…".
     /// </summary>
     internal static string RuntimeEnvironmentPrefix() =>
         RuntimeRoot() is { } root ? $"env DOTNET_ROOT=\"{root}\" " : "";

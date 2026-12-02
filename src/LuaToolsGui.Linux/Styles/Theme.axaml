@@ -84,28 +84,56 @@
             </Style>
         </ControlTheme>
 
+        <!-- Compact Fluent-sized switch. Uses PART_SwitchKnob + PART_MovingKnobs so Avalonia can
+             animate Canvas.Left (the old theme snapped HorizontalAlignment and never moved). -->
         <ControlTheme x:Key="{x:Type ToggleSwitch}" TargetType="ToggleSwitch">
             <Setter Property="Width" Value="40" />
             <Setter Property="Height" Value="20" />
+            <Setter Property="MinWidth" Value="40" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="OffContent" Value="{x:Null}" />
+            <Setter Property="OnContent" Value="{x:Null}" />
+            <Setter Property="KnobTransitions">
+                <Transitions>
+                    <DoubleTransition Property="Canvas.Left" Duration="0:0:0.16" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Grid>
+                    <Panel Width="{TemplateBinding Width}" Height="{TemplateBinding Height}">
                         <Border Name="Track"
                                 CornerRadius="10"
                                 Background="{DynamicResource ControlFillBrush}"
                                 BorderBrush="{DynamicResource ControlStrokeBrush}"
-                                BorderThickness="1" />
-                        <Grid Name="PART_MovingKnobs">
-                            <Border Name="Knob"
-                                    Width="12" Height="12"
-                                    CornerRadius="6"
-                                    Background="#C5FFFFFF"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Center"
-                                    Margin="4,0,0,0" />
-                        </Grid>
-                    </Grid>
+                                BorderThickness="1">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <BrushTransition Property="Background" Duration="0:0:0.16" />
+                                    <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                        <!-- Width = travel distance (40 track − 20 knob cell). Checked → Canvas.Left=20. -->
+                        <Canvas Name="PART_SwitchKnob"
+                                Width="20" Height="20"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center">
+                            <Panel Name="PART_MovingKnobs" Width="20" Height="20">
+                                <Border Name="Knob"
+                                        Width="12" Height="12"
+                                        CornerRadius="6"
+                                        Background="#C5FFFFFF"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center">
+                                    <Border.Transitions>
+                                        <Transitions>
+                                            <BrushTransition Property="Background" Duration="0:0:0.16" />
+                                        </Transitions>
+                                    </Border.Transitions>
+                                </Border>
+                            </Panel>
+                        </Canvas>
+                    </Panel>
                 </ControlTemplate>
             </Setter>
             <Style Selector="^:checked /template/ Border#Track">
@@ -114,8 +142,6 @@
             </Style>
             <Style Selector="^:checked /template/ Border#Knob">
                 <Setter Property="Background" Value="#000000" />
-                <Setter Property="HorizontalAlignment" Value="Right" />
-                <Setter Property="Margin" Value="0,0,4,0" />
             </Style>
             <Style Selector="^:pointerover /template/ Border#Track">
                 <Setter Property="BorderBrush" Value="#26FFFFFF" />

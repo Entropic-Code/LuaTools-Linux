@@ -18,8 +18,8 @@ public class AppSettings
     // tell "never set" (→ default ON) from an explicit user choice.
     public bool? AutoUpdateApps { get; set; }
 
-    // When true (default), donate spare Steam decryption keys to the community pool. Nullable so
-    // "never set" (→ default ON) is distinguishable from an explicit user choice.
+    // When true, donate spare Steam decryption keys to the community pool. Nullable so
+    // "never set" (→ default OFF, opt-in) is distinguishable from an explicit user choice.
     public bool? DonateKeys { get; set; }
 
     // Manage-page results-per-page. 0 = "All" (single infinite scroll). Nullable so "never set"
@@ -94,10 +94,10 @@ public class SettingsService
         set { _settings.AutoUpdateApps = value; Save(); }
     }
 
-    /// <summary>When true (default), donate spare Steam decryption keys to the community pool.</summary>
+    /// <summary>When true, donate spare Steam decryption keys to the community pool (default off; opt-in).</summary>
     public bool DonateKeys
     {
-        get => _settings.DonateKeys ?? true; // default ON
+        get => _settings.DonateKeys ?? false; // default OFF — must opt in
         set { _settings.DonateKeys = value; Save(); }
     }
 
