@@ -64,14 +64,14 @@ public partial class ModeViewModel : ObservableObject
     public bool ShowSlsSteam => !Platform.IsWindows;
 
     [ObservableProperty] private string _slsStatusText = Resources.Strings.Sls_Status_NotInstalled;
-    [ObservableProperty] private string _slsButtonText = Resources.Strings.Sls_Banner_Install;
+    [ObservableProperty] private string _slsButtonText = Resources.Strings.Mode_Btn_Install;
     /// <summary>True when AceSLS vanilla is the active shim (library present and not moon).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSlsInstallOnly))]
     private bool _slsInstalled;
 
     [ObservableProperty] private string _moonStatusText = Resources.Strings.Moon_Status_NotInstalled;
-    [ObservableProperty] private string _moonButtonText = Resources.Strings.Moon_Banner_Install;
+    [ObservableProperty] private string _moonButtonText = Resources.Strings.Mode_Btn_Install;
     /// <summary>True when the installed <c>SLSsteam.so</c> is the slsteam-moon build.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowMoonInstallOnly))]
@@ -217,9 +217,9 @@ public partial class ModeViewModel : ObservableObject
         if (!library)
         {
             SlsStatusText = Resources.Strings.Sls_Status_NotInstalled;
-            SlsButtonText = Resources.Strings.Sls_Banner_Install;
+            SlsButtonText = Resources.Strings.Mode_Btn_Install;
             MoonStatusText = Resources.Strings.Moon_Status_NotInstalled;
-            MoonButtonText = Resources.Strings.Moon_Banner_Install;
+            MoonButtonText = Resources.Strings.Mode_Btn_Install;
             return;
         }
 
