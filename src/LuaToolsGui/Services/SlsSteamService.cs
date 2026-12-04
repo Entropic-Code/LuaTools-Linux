@@ -403,11 +403,15 @@ public sealed partial class SlsSteamService
     /// <summary>
     /// License a DLC unlock for moon's live DLC hooks. A bare <c>&lt;dlcId&gt;.lua</c> alone is not
     /// enough: moon only marks DLC available via <c>isAddedAppDlcId</c>, which is fed by
-    /// <c>DlcData</c> under a <b>managed parent</b> (or by DLC discovered from a managed base's
-    /// appinfo). Content DLC can still download from the DLC app being managed; ownership-only
-    /// DLC (HUD packs, etc.) stays invisible in Steam until the parent+DlcData path is written.
-    /// Idempotent; hot-reloads through moon's config / luaappids watchers.
+    /// <c>DlcData</c> entries whose <b>map key is itself a managed source</b>.
     /// </summary>
+    /// <remarks>
+    /// Do <b>not</b> list the real base game in <c>AdditionalApps</c>/<c>luaappids.yaml</c> just to
+    /// authorize DLC. For an already-owned game (Forts, etc.) that makes moon treat the base as an
+    /// AddedApp, which has rewritten installs down to only the DLC depot. Instead key
+    /// <c>DlcData</c> under the DLC app id (which is already managed via its stplug-in lua) so
+    /// <c>selectConfiguredDlcIds</c> accepts it, and leave the real parent untouched.
+    /// </remarks>
     public (bool Ok, string? Error) AddManagedDlc(long parentAppId, long dlcAppId, string? dlcName)
     {
         if (parentAppId <= 0 || dlcAppId <= 0)
@@ -419,13 +423,13 @@ public sealed partial class SlsSteamService
 
         try
         {
-            // Parent must be managed for DlcData to authorize the child, but it must NOT join
-            // .luatools: there is usually no parent lua, and PruneManagedApps would yank it every
-            // sync cycle.
-            EnsureListedAppId(parentAppId, trackAsLuaToolsManaged: false);
-            UpsertDlcData(parentAppId, dlcAppId,
+            // Self-keyed DlcData: the DLC lua makes dlcAppId managed, which satisfies moon's
+            // "DlcData parent must be managed" filter without owning/managing the real base game.
+            UpsertDlcData(dlcAppId, dlcAppId,
                 string.IsNullOrWhiteSpace(dlcName) ? dlcAppId.ToString() : dlcName!);
             RememberDlcParent(dlcAppId, parentAppId);
+            // Drop any earlier mistaken listing of the real parent (pre-fix path).
+            UnlistMistakenDlcParent(parentAppId);
             return (true, null);
         }
         catch (Exception ex) { return (false, ex.Message); }
@@ -564,19 +568,56 @@ public sealed partial class SlsSteamService
     private void ForgetDlcAndMaybeParent(long dlcAppId)
     {
         var map = ReadDlcParents();
-        if (!map.Remove(dlcAppId, out long parentAppId)) return;
+        if (!map.Remove(dlcAppId, out long realParent))
+        {
+            // Still clear a self-keyed DlcData row if one was left behind.
+            RemoveDlcDataEntry(dlcAppId, dlcAppId);
+            return;
+        }
+        // DlcData is self-keyed under the DLC id (see AddManagedDlc). Also clear any legacy
+        // entry that was written under the real parent before that fix.
+        RemoveDlcDataEntry(dlcAppId, dlcAppId);
+        if (realParent > 0) RemoveDlcDataEntry(realParent, dlcAppId);
         WriteDlcParents(map);
-        RemoveDlcDataEntry(parentAppId, dlcAppId);
-        if (!map.Values.Contains(parentAppId))
-            UnlistParentIfUnused(parentAppId);
+        if (realParent > 0 && !map.Values.Contains(realParent))
+            UnlistMistakenDlcParent(realParent);
     }
 
-    private void UnlistParentIfUnused(long parentAppId)
+    /// <summary>
+    /// Remove a real base game we may have listed only to authorize DLC. Never touches ids that
+    /// still have a stplug-in lua (.luatools-tracked).
+    /// </summary>
+    private void UnlistMistakenDlcParent(long parentAppId)
     {
-        // Only remove from luaappids/AdditionalApps when it is not a tracked lua app.
+        if (parentAppId <= 0) return;
         if (ReadManagedState().Contains(parentAppId)) return;
+        if (ReadDlcParents().Values.Contains(parentAppId)) return;
         if (ConfigPath is { } path) RemoveAppIdFrom(path, parentAppId);
         RemoveAppIdFrom(LuaAppIdsPath, parentAppId);
+        // Legacy DlcData block under the real parent (entire parent key).
+        RemoveDlcDataParentBlock(parentAppId);
+    }
+
+    private void RemoveDlcDataParentBlock(long parentAppId)
+    {
+        if (ConfigPath is not { } path || !File.Exists(path)) return;
+        string text = File.ReadAllText(path);
+        var key = DlcDataKey().Match(text);
+        if (!key.Success) return;
+
+        int blockStart = key.Index + key.Length;
+        string rest = text[blockStart..];
+        var nextTop = Regex.Match(rest, @"(?m)^[^\s#].*$");
+        int blockEnd = blockStart + (nextTop.Success ? nextTop.Index : rest.Length);
+        string block = text[blockStart..blockEnd];
+
+        var parentMatch = Regex.Match(block, $@"(?m)^[ \t]*{parentAppId}:[ \t]*\r?\n(?:[ \t]+[^\r\n]*\r?\n)*");
+        if (!parentMatch.Success) return;
+
+        block = block.Remove(parentMatch.Index, parentMatch.Length);
+        if (!block.EndsWith('\n') && block.Length > 0) block += "\n";
+        EnsureBackup(path);
+        WriteAtomic(path, text[..blockStart] + block + text[blockEnd..]);
     }
 
     [GeneratedRegex(@"(?m)^DlcData:[ \t]*$")]
@@ -690,22 +731,14 @@ public sealed partial class SlsSteamService
             }
             if (stale.Count > 0) WriteManagedState(managed);
 
-            // DLC parents sit in luaappids without a .luatools row; drop once no child lua remains.
+            // Drop DlcData / mistaken real-parent listings once the DLC lua is gone.
             var beforeParents = ReadDlcParents();
-            var parentsBefore = beforeParents.Values.ToHashSet();
-            bool mapChanged = false;
+            var realParentsBefore = beforeParents.Values.ToHashSet();
             foreach (long dlc in beforeParents.Keys.Where(id => !live.Contains(id)).ToList())
-            {
-                long parent = beforeParents[dlc];
-                beforeParents.Remove(dlc);
-                RemoveDlcDataEntry(parent, dlc);
-                mapChanged = true;
-            }
-            if (mapChanged) WriteDlcParents(beforeParents);
+                ForgetDlcAndMaybeParent(dlc);
 
-            var parentsAfter = ReadDlcParents().Values.ToHashSet();
-            foreach (long parent in parentsBefore.Where(p => !parentsAfter.Contains(p)))
-                UnlistParentIfUnused(parent);
+            foreach (long parent in realParentsBefore)
+                UnlistMistakenDlcParent(parent);
         }
         catch { /* best effort: a stale licence is better than a failed sync */ }
     }
