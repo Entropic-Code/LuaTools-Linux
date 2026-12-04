@@ -127,7 +127,7 @@
                 <!-- Fetch outcomes sit under Fetch (WPF order). Drop zone used to come first and hid
                      DLC/errors below the fold so Fetch looked broken. -->
                 <StackPanel Spacing="10" Margin="0,14,0,0" IsVisible="{Binding HasDetails}">
-                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Error}"
+                    <TextBlock TextWrapping="Wrap" Text="{Binding Error}" Foreground="{DynamicResource DangerBrush}"
                                IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
                     <!-- DLC. Content-driven so the card's bindings only exist while DlcInfo does;
@@ -144,7 +144,8 @@
                                             </StackPanel>
                                             <Button Grid.Column="1" Content="{x:Static res:Strings.Add_Available}"
                                                     Command="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).GenerateDlcCommand}"
-                                                    IsEnabled="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).CanGenerateDlc}" />
+                                                    IsEnabled="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).CanGenerateDlc}"
+                                                    IsVisible="{Binding !$parent[UserControl].((vm:DownloadViewModel)DataContext).FastFetch}" />
                                         </Grid>
                                         <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Add_DlcHint}" />
                                         <ItemsControl ItemsSource="{Binding $parent[UserControl].((vm:DownloadViewModel)DataContext).DlcDepots}">
@@ -164,7 +165,7 @@
                     </ContentControl>
 
                     <!-- Sources (base games) -->
-                    <Border Classes="card" IsVisible="{Binding HasSources}">
+                    <Border Classes="card" IsVisible="{Binding ShowSources}">
                         <StackPanel Spacing="8">
                             <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_Depots}" />
 

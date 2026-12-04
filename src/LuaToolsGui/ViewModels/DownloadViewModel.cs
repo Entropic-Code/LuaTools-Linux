@@ -149,10 +149,12 @@ public partial class DownloadViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSources))]
+    [NotifyPropertyChangedFor(nameof(ShowSources))]
     [NotifyPropertyChangedFor(nameof(ShowFeatured))]
     private bool _sourcesLoaded;
 
     public bool HasSources => SourcesLoaded && Sources.Count > 0;
+    public bool ShowSources => HasSources && !FastFetch;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDlcInfo))]
@@ -321,7 +323,9 @@ public partial class DownloadViewModel : ObservableObject
     private bool _suppressSearch;
     private string? _fastFetchSource;
 
-    [ObservableProperty] private bool _fastFetch;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSources))]
+    private bool _fastFetch;
     partial void OnFastFetchChanged(bool value) => _settings.FastFetch = value;
 
     /// <summary>Re-sync the FastFetch toggle from the saved setting when the Add view appears. The Settings
