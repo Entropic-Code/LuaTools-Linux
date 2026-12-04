@@ -41,7 +41,8 @@ public sealed class LuaLicenseService(
         string dir = Path.Combine(root, "config", "stplug-in");
         if (!Directory.Exists(dir)) return;
 
-        foreach (var (appId, _) in LuaInstaller.EnumerateInstalled(dir).ToList())
+        var installed = LuaInstaller.EnumerateInstalled(dir).ToList();
+        foreach (var (appId, _) in installed)
         {
             if (appId <= 0) continue;
             var (ok, error) = sls.AddApp(appId);
@@ -51,6 +52,10 @@ public sealed class LuaLicenseService(
             if (Reported.Add(appId))
                 log.LogWarning("Could not license app {AppId}: {Error}", appId, error);
         }
+
+        // Keep moon's managed list mirroring stplug-in: a lua removed from disk must not stay licensed
+        // in luaappids.yaml, or moon keeps hot-adding it while Steam runs.
+        sls.PruneManagedApps(installed.Select(x => x.AppId));
     }
 
     private readonly HashSet<long> Reported = [];

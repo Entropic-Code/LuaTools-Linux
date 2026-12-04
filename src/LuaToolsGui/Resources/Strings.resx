@@ -184,7 +184,7 @@
   <data name="Moon_Mode_Title" xml:space="preserve"><value>slsteam-moon</value></data>
   <data name="Moon_Mode_Subtitle" xml:space="preserve"><value>Fork of SLSsteam that also feeds Steam depot/appinfo data so Steam can size and download games itself (closer to Windows OST/BST). Recommended on Linux when you want Steam to fetch content.</value></data>
   <data name="Moon_Status_NotInstalled" xml:space="preserve"><value>Not installed — Steam will not download unowned apps on its own</value></data>
-  <data name="Moon_Status_Installed" xml:space="preserve"><value>Installed — LuaTools stands down content downloads; use Steam's INSTALL</value></data>
+  <data name="Moon_Status_Installed" xml:space="preserve"><value>Installed — added games apply live; Steam handles content downloads</value></data>
   <data name="Moon_Status_NotLoaded" xml:space="preserve"><value>Installed, but Steam is running without the shim — restart Steam from LuaTools</value></data>
   <data name="Moon_Status_InactiveVanilla" xml:space="preserve"><value>Inactive — AceSLS SLSsteam is active. Install to switch to moon.</value></data>
   <data name="Moon_Banner_Install" xml:space="preserve"><value>Install moon</value></data>

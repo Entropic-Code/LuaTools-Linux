@@ -294,16 +294,30 @@ public class HttpServerService : IHostedService
                     return;
                 }
 
-                // Steam now owns the app, but it cannot download it: the depot keys that make the chunks
-                // decryptable live in the lua, which real Steam never reads (it stops with "Missing
-                // decryption key"). LuaTools has them, so it installs the content and writes the appmanifest;
-                // Steam then just lists it as installed and stays out of the way.
+                // slsteam-moon reads the lua itself and provides appinfo/depots, so Steam sizes and downloads
+                // the game normally — and the luaappids.yaml write above hot-adds it without a restart.
+                // Downloading here as well would just race the client.
+                if (SlsSteamService.MoonLoaderInstalled)
+                {
+                    string text = !SteamService.IsSteamRunning()
+                        ? "Added and licensed. It will appear when you start Steam."
+                        : SlsSteamService.NeedsSteamRestartForLicenses
+                            ? "Added and licensed. Restart Steam from LuaTools so moon loads, then Steam will download it."
+                            : "Added and licensed. slsteam-moon applies it live — check your Steam library.";
+                    OnUiThread(() => _services.GetRequiredService<ToastService>().Show("LuaTools", text));
+                    return;
+                }
+
+                // Vanilla AceSLS only injects ownership, so Steam cannot download the app: the depot keys
+                // that make the chunks decryptable live in the lua, which real Steam never reads (it stops
+                // with "Missing decryption key"). LuaTools has them, so it installs the content and writes
+                // the appmanifest; Steam then just lists it as installed and stays out of the way.
                 var install = await _services.GetRequiredService<GameInstallService>()
                     .InstallAsync(appId, name ?? final?.GameName);
-                string text = install.Ok
+                string fallbackText = install.Ok
                     ? "Added and installed. Restart Steam from LuaTools to see it in your library."
                     : $"Added and licensed, but the content download failed: {install.Error}";
-                OnUiThread(() => _services.GetRequiredService<ToastService>().Show("LuaTools", text, error: !install.Ok));
+                OnUiThread(() => _services.GetRequiredService<ToastService>().Show("LuaTools", fallbackText, error: !install.Ok));
             }
             catch (Exception ex)
             {

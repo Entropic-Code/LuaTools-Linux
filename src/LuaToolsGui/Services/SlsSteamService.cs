@@ -44,7 +44,7 @@ public sealed partial class SlsSteamService
         }
     }
 
-    private static string ConfigFilePath
+    private static string ConfigDir
     {
         get
         {
@@ -52,9 +52,18 @@ public sealed partial class SlsSteamService
             string xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } c
                 ? c
                 : Path.Combine(home, ".config");
-            return Path.Combine(xdg, "SLSsteam", "config.yaml");
+            return Path.Combine(xdg, "SLSsteam");
         }
     }
+
+    private static string ConfigFilePath => Path.Combine(ConfigDir, "config.yaml");
+
+    /// <summary>
+    /// slsteam-moon's managed app list. Unlike <c>config.yaml</c>'s <c>AdditionalApps</c> (which moon
+    /// keeps only for backward compatibility), entries here join the stplug-in union that
+    /// <c>HotReload::publish</c> watches, so adding a game takes effect while Steam is running.
+    /// </summary>
+    public static string LuaAppIdsPath => Path.Combine(ConfigDir, "luaappids.yaml");
 
     /// <summary>Ready to license apps: shared library + config both present.</summary>
     public bool IsAvailable => IsLibraryInstalled && ConfigPath is not null;
@@ -155,7 +164,8 @@ public sealed partial class SlsSteamService
         // Official AceSLS res/config.yaml, with NotifyInit off and AdditionalApps preserved.
         File.WriteAllText(path,
             $$"""
-            # AceSLS/SLSsteam config (managed by LuaTools). AdditionalApps is what gets licensed.
+            # AceSLS/SLSsteam config (managed by LuaTools). AceSLS licenses AdditionalApps; slsteam-moon
+            # also hot-reloads stplug-in and luaappids.yaml while Steam runs.
 
             DisableFamilyShareLock: no
             UseWhitelist: no
@@ -204,37 +214,79 @@ public sealed partial class SlsSteamService
     {
         get
         {
+            // Detection streams the whole ~24 MB shim, and AddApp now asks on every license sync.
+            // Cache the answer against the installed binary's length/mtime so a normal run pays for
+            // it once; Reinstall replaces the file and naturally invalidates the cache.
             try
             {
-                var candidates = new List<string>();
-                string? audit = Environment.GetEnvironmentVariable("LD_AUDIT");
-                if (!string.IsNullOrWhiteSpace(audit)) candidates.AddRange(audit.Split(':'));
-
-                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                foreach (string dir in new[]
-                         {
-                             Path.Combine(home, ".local", "share", "SLSsteam"),
-                             Path.Combine(home, ".local", "share", "slsteam-moon"),
-                             "/usr/lib/slsteam", "/usr/local/lib/slsteam",
-                         })
+                var info = new FileInfo(SoPath);
+                if (info.Exists)
                 {
-                    if (Directory.Exists(dir)) candidates.AddRange(Directory.EnumerateFiles(dir, "*.so*"));
-                }
-
-                foreach (string path in candidates)
-                {
-                    string name = Path.GetFileName(path);
-                    if (name.Contains("moon", StringComparison.OrdinalIgnoreCase)) return true;
-                    try
+                    lock (MoonCacheGate)
                     {
-                        if (FileContains(path, "slsteam-moon")) return true;
+                        if (_moonCacheValid
+                            && _moonCacheLength == info.Length
+                            && _moonCacheWriteUtc == info.LastWriteTimeUtc)
+                            return _moonCacheValue;
                     }
-                    catch { /* unreadable binary: just not evidence of moon */ }
                 }
+
+                bool value = DetectMoon();
+                if (info.Exists)
+                {
+                    lock (MoonCacheGate)
+                    {
+                        _moonCacheValid = true;
+                        _moonCacheValue = value;
+                        _moonCacheLength = info.Length;
+                        _moonCacheWriteUtc = info.LastWriteTimeUtc;
+                    }
+                }
+                return value;
             }
             catch { /* detection is a nicety, never a startup risk */ }
             return false;
         }
+    }
+
+    private static readonly object MoonCacheGate = new();
+    private static bool _moonCacheValid;
+    private static bool _moonCacheValue;
+    private static long _moonCacheLength;
+    private static DateTime _moonCacheWriteUtc;
+
+    private static bool DetectMoon()
+    {
+        try
+        {
+            var candidates = new List<string>();
+            string? audit = Environment.GetEnvironmentVariable("LD_AUDIT");
+            if (!string.IsNullOrWhiteSpace(audit)) candidates.AddRange(audit.Split(':'));
+
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (string dir in new[]
+                     {
+                         Path.Combine(home, ".local", "share", "SLSsteam"),
+                         Path.Combine(home, ".local", "share", "slsteam-moon"),
+                         "/usr/lib/slsteam", "/usr/local/lib/slsteam",
+                     })
+            {
+                if (Directory.Exists(dir)) candidates.AddRange(Directory.EnumerateFiles(dir, "*.so*"));
+            }
+
+            foreach (string path in candidates)
+            {
+                string name = Path.GetFileName(path);
+                if (name.Contains("moon", StringComparison.OrdinalIgnoreCase)) return true;
+                try
+                {
+                    if (FileContains(path, "slsteam-moon")) return true;
+                }
+                catch { /* unreadable binary: just not evidence of moon */ }
+            }
+        }
+        catch { /* detection is a nicety, never a startup risk */ }
+        return false;
     }
 
     /// <summary>
@@ -281,7 +333,13 @@ public sealed partial class SlsSteamService
         if (ConfigPath is not { } path) return (false, "SLSsteam is not installed");
         string backup = path + ".luatools.bak";
         if (!File.Exists(backup)) return (false, "No backup to restore");
-        try { File.Copy(backup, path, overwrite: true); return (true, null); }
+        try
+        {
+            File.Copy(backup, path, overwrite: true);
+            // The pristine config has no LuaTools entries; mirror that in moon's managed list too.
+            PruneManagedApps([]);
+            return (true, null);
+        }
         catch (Exception ex) { return (false, ex.Message); }
     }
 
@@ -297,41 +355,169 @@ public sealed partial class SlsSteamService
     [GeneratedRegex(@"(?m)^[ \t]*-[ \t]*(\d+)[ \t]*$")]
     private static partial Regex AppIdEntry();
 
-    /// <summary>Adds the app under <c>AdditionalApps</c> so SLSsteam injects a license for it on the next
-    /// Steam start. Idempotent.</summary>
+    /// <summary>
+    /// Licenses an app for both loaders. AceSLS reads <c>config.yaml</c>'s <c>AdditionalApps</c>;
+    /// slsteam-moon reads <c>luaappids.yaml</c> as a managed source and hot-reloads it (plus stplug-in)
+    /// while Steam is running. Idempotent.
+    /// </summary>
     public (bool Ok, string? Error) AddApp(long appId)
     {
         if (ConfigPath is not { } path) return (false, "SLSsteam is not installed");
         try
         {
             string text = File.ReadAllText(path);
-            if (AppIdEntry().Matches(text).Any(m => m.Groups[1].Value == appId.ToString()))
-                return (true, null);
+            if (!ContainsAppId(text, appId))
+            {
+                var key = AppIdsKey().Match(text);
+                if (!key.Success) return (false, "AppIds is not a plain key in SLSsteam's config");
 
-            var key = AppIdsKey().Match(text);
-            if (!key.Success) return (false, "AppIds is not a plain key in SLSsteam's config");
+                EnsureBackup(path);
+                text = text.Insert(key.Index + key.Length, $"\n  - {appId}");
+                File.WriteAllText(path, text);
+            }
 
-            EnsureBackup(path);
-            text = text.Insert(key.Index + key.Length, $"\n  - {appId}");
-            File.WriteAllText(path, text);
+            // AceSLS ignores luaappids.yaml; only create/maintain it when moon is the installed shim.
+            if (MoonLoaderInstalled) AddManagedAppId(appId);
             return (true, null);
         }
         catch (Exception ex) { return (false, ex.Message); }
     }
 
-    /// <summary>Removes the app's entry again (used when its lua/installation goes away).</summary>
+    /// <summary>Removes the app's entry from both lists (used when its lua/installation goes away).</summary>
     public (bool Ok, string? Error) RemoveApp(long appId)
     {
         if (ConfigPath is not { } path) return (false, "SLSsteam is not installed");
         try
         {
-            string text = File.ReadAllText(path);
-            string updated = Regex.Replace(text, $@"(?m)^[ \t]*-[ \t]*{appId}[ \t]*\r?\n", "");
-            if (updated == text) return (true, null);
-            EnsureBackup(path);
-            File.WriteAllText(path, updated);
+            RemoveAppIdFrom(path, appId);
+            RemoveAppIdFrom(LuaAppIdsPath, appId);
+            var managed = ReadManagedState();
+            if (managed.Remove(appId)) WriteManagedState(managed);
             return (true, null);
         }
         catch (Exception ex) { return (false, ex.Message); }
+    }
+
+    /// <summary>
+    /// True when <paramref name="appId"/> is already under the file's <c>AdditionalApps:</c> block.
+    /// Scoping matters: an unanchored match would also hit ids under FakeAppIds/DepotBlacklist/etc.
+    /// </summary>
+    private static bool ContainsAppId(string text, long appId)
+    {
+        var key = AppIdsKey().Match(text);
+        if (!key.Success) return false;
+
+        string rest = text[(key.Index + key.Length)..];
+        var next = Regex.Match(rest, @"(?m)^[^\s#].*$");
+        string block = next.Success ? rest[..next.Index] : rest;
+        return AppIdEntry().Matches(block).Any(m => m.Groups[1].Value == appId.ToString());
+    }
+
+    /// <summary>Append to <c>luaappids.yaml</c>, the managed source moon hot-reloads live.</summary>
+    private static void AddManagedAppId(long appId)
+    {
+        string path = LuaAppIdsPath;
+        string text = File.Exists(path) ? File.ReadAllText(path) : "";
+        if (!ContainsAppId(text, appId))
+        {
+            // A hand-authored file we can't anchor on is left untouched rather than clobbered.
+            if (string.IsNullOrWhiteSpace(text))
+                text = "AdditionalApps:\n";
+
+            var key = AppIdsKey().Match(text);
+            if (!key.Success) return;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            text = text.Insert(key.Index + key.Length, $"\n  - {appId}");
+            WriteAtomic(path, text);
+        }
+
+        AddManagedState(appId);
+    }
+
+    /// <summary>
+    /// Ids LuaTools itself put in <c>luaappids.yaml</c>. Kept separately so pruning a removed lua never
+    /// deletes an entry the user or the store-page plugin authored by hand.
+    /// </summary>
+    private static string ManagedStatePath => LuaAppIdsPath + ".luatools";
+
+    private static void AddManagedState(long appId)
+    {
+        var ids = ReadManagedState();
+        if (!ids.Add(appId)) return;
+        WriteManagedState(ids);
+    }
+
+    private static HashSet<long> ReadManagedState()
+    {
+        try
+        {
+            if (!File.Exists(ManagedStatePath)) return [];
+            return File.ReadAllLines(ManagedStatePath)
+                .Select(line => long.TryParse(line.Trim(), out long id) ? id : 0)
+                .Where(id => id > 0)
+                .ToHashSet();
+        }
+        catch { return []; }
+    }
+
+    private static void WriteManagedState(HashSet<long> ids)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ManagedStatePath)!);
+        WriteAtomic(ManagedStatePath,
+            ids.Count == 0 ? "" : string.Join('\n', ids.Order()) + "\n");
+    }
+
+    /// <summary>
+    /// Drop LuaTools-added ids whose lua has disappeared from stplug-in. Without this, writing to the
+    /// managed list would keep removed games licensed (moon would keep hot-adding them from the file).
+    /// </summary>
+    public void PruneManagedApps(IEnumerable<long> liveAppIds)
+    {
+        try
+        {
+            var live = liveAppIds.ToHashSet();
+            var managed = ReadManagedState();
+            var stale = managed.Where(id => !live.Contains(id)).ToList();
+            if (stale.Count == 0) return;
+
+            foreach (long id in stale)
+            {
+                RemoveAppIdFrom(LuaAppIdsPath, id);
+                managed.Remove(id);
+            }
+            WriteManagedState(managed);
+        }
+        catch { /* best effort: a stale licence is better than a failed sync */ }
+    }
+
+    private static void RemoveAppIdFrom(string path, long appId)
+    {
+        if (!File.Exists(path)) return;
+        string text = File.ReadAllText(path);
+
+        var key = AppIdsKey().Match(text);
+        if (!key.Success) return;
+
+        int start = key.Index + key.Length;
+        string rest = text[start..];
+        var next = Regex.Match(rest, @"(?m)^[^\s#].*$");
+        int end = start + (next.Success ? next.Index : rest.Length);
+        string block = text[start..end];
+
+        // Scoped to the AdditionalApps block: the same id may legitimately live under FakeAppIds etc.
+        string updatedBlock = Regex.Replace(block, $@"(?m)^[ \t]*-[ \t]*{appId}[ \t]*(?:\r?\n|$)", "");
+        if (updatedBlock == block) return;
+
+        EnsureBackup(path);
+        WriteAtomic(path, text[..start] + updatedBlock + text[end..]);
+    }
+
+    /// <summary>Write via rename so a watcher never sees a half-written YAML document.</summary>
+    private static void WriteAtomic(string path, string text)
+    {
+        string tmp = path + ".luatools.tmp";
+        File.WriteAllText(tmp, text);
+        File.Move(tmp, path, overwrite: true);
     }
 }
