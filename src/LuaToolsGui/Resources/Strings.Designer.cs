@@ -83,6 +83,8 @@ public static class Strings
     public static string Settings_ResetToAuto => Get(nameof(Settings_ResetToAuto));
     public static string Settings_AutoUpdateApps => Get(nameof(Settings_AutoUpdateApps));
     public static string Settings_AutoUpdateApps_Hint => Get(nameof(Settings_AutoUpdateApps_Hint));
+    public static string Settings_AutoUpdateLoader => Get(nameof(Settings_AutoUpdateLoader));
+    public static string Settings_AutoUpdateLoader_Hint => Get(nameof(Settings_AutoUpdateLoader_Hint));
     public static string Settings_DonateKeys => Get(nameof(Settings_DonateKeys));
     public static string Settings_DonateKeys_Hint => Get(nameof(Settings_DonateKeys_Hint));
     public static string Settings_Section_Startup => Get(nameof(Settings_Section_Startup));
@@ -142,6 +144,8 @@ public static class Strings
     public static string Sls_Toast_Title => Get(nameof(Sls_Toast_Title));
     public static string Sls_Toast_Installed => Get(nameof(Sls_Toast_Installed));
     public static string Sls_Toast_Failed => Get(nameof(Sls_Toast_Failed));
+    public static string Sls_Toast_AutoUpdated => Get(nameof(Sls_Toast_AutoUpdated));
+    public static string Sls_Toast_AutoUpdateFailed => Get(nameof(Sls_Toast_AutoUpdateFailed));
     public static string Sls_Toast_NeedsRestart => Get(nameof(Sls_Toast_NeedsRestart));
     public static string Sls_Toast_AutoRestart => Get(nameof(Sls_Toast_AutoRestart));
     public static string Moon_Mode_Title => Get(nameof(Moon_Mode_Title));

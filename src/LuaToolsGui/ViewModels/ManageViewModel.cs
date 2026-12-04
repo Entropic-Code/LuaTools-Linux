@@ -174,6 +174,9 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
 
     [ObservableProperty] private string _searchText = "";
 
+    [RelayCommand]
+    private void ClearSearch() => SearchText = "";
+
     // ── Filters & sort (Manage page) ─────────────────────────────────
     [ObservableProperty] private bool _isFilterPanelOpen;
 

@@ -18,6 +18,11 @@ public class AppSettings
     // tell "never set" (→ default ON) from an explicit user choice.
     public bool? AutoUpdateApps { get; set; }
 
+    // When true (default), LuaTools checks GitHub for a newer AceSLS / slsteam-moon release and
+    // replaces ~/.local/share/SLSsteam files when one is available. Nullable so "never set"
+    // (→ default ON) is distinguishable from an explicit user choice.
+    public bool? AutoUpdateLoader { get; set; }
+
     // When true, donate spare Steam decryption keys to the community pool. Nullable so
     // "never set" (→ default OFF, opt-in) is distinguishable from an explicit user choice.
     public bool? DonateKeys { get; set; }
@@ -92,6 +97,13 @@ public class SettingsService
     {
         get => _settings.AutoUpdateApps ?? true; // default ON
         set { _settings.AutoUpdateApps = value; Save(); }
+    }
+
+    /// <summary>When true (default), auto-update the installed AceSLS / slsteam-moon loader from GitHub.</summary>
+    public bool AutoUpdateLoader
+    {
+        get => _settings.AutoUpdateLoader ?? true; // default ON
+        set { _settings.AutoUpdateLoader = value; Save(); }
     }
 
     /// <summary>When true, donate spare Steam decryption keys to the community pool (default off; opt-in).</summary>
@@ -224,6 +236,7 @@ public class SettingsService
         bool empty = _settings.SteamPathOverride is null
             && _settings.SelectedMode is null
             && _settings.AutoUpdateApps is null
+            && _settings.AutoUpdateLoader is null
             && _settings.DonateKeys is null
             && _settings.ManagePageSize is null
             && _settings.FixesPageSize is null

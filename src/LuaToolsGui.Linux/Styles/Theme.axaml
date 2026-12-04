@@ -45,6 +45,14 @@
         <SolidColorBrush x:Key="GreenBrush" Color="#34D399" />
         <SolidColorBrush x:Key="AmberBrush" Color="#FBBF24" />
 
+        <!-- Fluent TextBox focus tokens: mid grey + blue underline (not near-black). -->
+        <SolidColorBrush x:Key="TextBoxFocusFillBrush" Color="#333333" />
+        <SolidColorBrush x:Key="TextBoxFocusAccentBrush" Color="#60A5FA" />
+        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#333333" />
+        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#15FFFFFF" />
+        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#60A5FA" />
+        <Thickness x:Key="TextControlBorderThemeThicknessFocused">1,1,1,2</Thickness>
+
         <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource ControlFillBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -389,6 +397,9 @@
     </Style>
 
     <!-- ── Inputs ───────────────────────────────────────────────────── -->
+    <!-- Match Windows WPF-UI TextBox: soft fill at rest; focused = mid grey + blue
+         underline. Fluent paints PART_BorderElement from TextControl*Focused
+         resources, so those are overridden in Styles.Resources above. -->
     <Style Selector="TextBox">
         <Setter Property="Background" Value="{DynamicResource ControlFillBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeBrush}" />
@@ -401,8 +412,45 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
+    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource ControlFillHoverBrush}" />
+    </Style>
+
+    <!-- WinUI accent underline: thin sides/top, thicker blue bottom edge. -->
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource TextBoxFocusFillBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TextBoxFocusAccentBrush}" />
+        <Setter Property="BorderThickness" Value="1,1,1,2" />
+        <Setter Property="CornerRadius" Value="6,6,4,4" />
+    </Style>
+
     <Style Selector="TextBox.search">
-        <Setter Property="Padding" Value="34,4,10,4" />
+        <!-- Left room for search glyph; right room for the clear (X) button. -->
+        <Setter Property="Padding" Value="34,4,32,4" />
+    </Style>
+
+    <!-- Clear (X) inside TextBox.InnerRightContent — same dismiss affordance as WPF-UI. -->
+    <Style Selector="Button.search-clear">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinWidth" Value="28" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0,0,2,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.search-clear:pointerover">
+        <Setter Property="Background" Value="#22FFFFFF" />
+    </Style>
+
+    <Style Selector="Button.search-clear PathIcon">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="Height" Value="12" />
+        <Setter Property="Foreground" Value="#9CA3AF" />
     </Style>
 
     <Style Selector="ComboBox">

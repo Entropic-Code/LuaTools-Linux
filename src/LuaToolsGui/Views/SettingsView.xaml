@@ -366,6 +366,31 @@
                             IsChecked="{Binding AutoUpdateApps, Mode=TwoWay}" />
                     </Grid>
                     <Border Style="{StaticResource RowDivider}" />
+                    <!-- Auto-update AceSLS / slsteam-moon loader -->
+                    <Grid Margin="14,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock
+                                FontSize="13"
+                                FontWeight="Medium"
+                                Text="{x:Static res:Strings.Settings_AutoUpdateLoader}" />
+                            <TextBlock
+                                Margin="0,4,0,0"
+                                FontSize="12"
+                                Foreground="#6b7280"
+                                Text="{x:Static res:Strings.Settings_AutoUpdateLoader_Hint}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ui:ToggleSwitch
+                            Grid.Column="1"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            IsChecked="{Binding AutoUpdateLoader, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Style="{StaticResource RowDivider}" />
                     <!-- FastFetch (same persisted setting as the Add screen's toggle) -->
                     <Grid Margin="14,12">
                         <Grid.ColumnDefinitions>

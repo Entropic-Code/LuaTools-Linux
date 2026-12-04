@@ -51,6 +51,7 @@ public partial class ModeViewModel : ObservableObject
     private readonly CloudRedirectService _cloudRedirect;
     private readonly SlsSteamService _sls;
     private readonly SlsSteamInstallerService _slsInstaller;
+    private readonly SettingsService _settings;
     private readonly SidebarActivityService _activity;
 
     private const string ActivityKey = "mode";
@@ -83,6 +84,12 @@ public partial class ModeViewModel : ObservableObject
     /// <summary>Plain Install/Switch button for moon (no uninstall flyout).</summary>
     public bool ShowMoonInstallOnly => !MoonInstalled;
 
+    /// <summary>
+    /// Chevron "Reinstall" when auto-update is off (primary button is Check for updates).
+    /// Hidden when auto-update is on — primary button is already Reinstall.
+    /// </summary>
+    public bool ShowLoaderReinstallMenu => !_settings.AutoUpdateLoader;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotBusy))]
     [NotifyPropertyChangedFor(nameof(CanUseCloudRedirect))]
@@ -99,7 +106,7 @@ public partial class ModeViewModel : ObservableObject
 
     public ModeViewModel(UnlockerService unlocker, ToastService toast, SteamService steam,
         CloudRedirectService cloudRedirect, SlsSteamService sls, SlsSteamInstallerService slsInstaller,
-        SidebarActivityService activity)
+        SettingsService settings, SidebarActivityService activity)
     {
         _unlocker = unlocker;
         _toast = toast;
@@ -107,6 +114,7 @@ public partial class ModeViewModel : ObservableObject
         _cloudRedirect = cloudRedirect;
         _sls = sls;
         _slsInstaller = slsInstaller;
+        _settings = settings;
         _activity = activity;
     }
 
@@ -136,40 +144,113 @@ public partial class ModeViewModel : ObservableObject
     private async Task InstallSlsSteam()
     {
         if (IsBusy || Platform.IsWindows) return;
-        StartActivity();
-        try
+        // Active Ace + auto-update off → check GitHub instead of force-reinstalling.
+        if (SlsInstalled && !_settings.AutoUpdateLoader)
         {
-            var (ok, error) = await _slsInstaller.InstallAsync(ActivityProgress());
-            _toast.Show(Resources.Strings.Sls_Toast_Title, ok
-                ? Resources.Strings.Sls_Toast_Installed
-                : string.Format(Resources.Strings.Sls_Toast_Failed, error ?? ""), error: !ok);
-            RefreshLinuxLoaderStatus();
-            if (ok && await Platform.ConfirmAsync(
-                    Resources.Strings.Sls_Toast_Title,
-                    Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
-                await Task.Run(() => _steam.RestartSteam());
+            await CheckLoaderUpdatesAsync(SlsSteamInstallerService.LoaderFlavor.Ace);
+            return;
         }
-        finally { EndActivity(); }
+        await InstallLoaderAsync(ace: true);
     }
 
     [RelayCommand]
     private async Task InstallMoon()
     {
         if (IsBusy || Platform.IsWindows) return;
+        if (MoonInstalled && !_settings.AutoUpdateLoader)
+        {
+            await CheckLoaderUpdatesAsync(SlsSteamInstallerService.LoaderFlavor.Moon);
+            return;
+        }
+        await InstallLoaderAsync(ace: false);
+    }
+
+    /// <summary>Chevron "Reinstall" — always force a fresh download of the chosen loader.</summary>
+    [RelayCommand]
+    private async Task ReinstallSlsSteam()
+    {
+        if (IsBusy || Platform.IsWindows) return;
+        await InstallLoaderAsync(ace: true);
+    }
+
+    [RelayCommand]
+    private async Task ReinstallMoon()
+    {
+        if (IsBusy || Platform.IsWindows) return;
+        await InstallLoaderAsync(ace: false);
+    }
+
+    private async Task InstallLoaderAsync(bool ace)
+    {
+        string title = ace ? Resources.Strings.Sls_Toast_Title : Resources.Strings.Moon_Toast_Title;
+
+        // Manual install/reinstall/update: close Steam first so the new shim is what the next
+        // session maps. (Background auto-update uses atomic replace and does not stop Steam.)
+        bool steamWasRunning = SteamService.IsSteamRunning();
+        if (steamWasRunning)
+        {
+            if (!await Platform.ConfirmAsync(title, Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
+                return;
+            await Task.Run(() => _steam.StopSteam());
+            for (int i = 0; i < 40 && SteamService.IsSteamRunning(); i++)
+                await Task.Delay(250);
+        }
+
         StartActivity();
         try
         {
-            var (ok, error) = await _slsInstaller.InstallMoonAsync(ActivityProgress());
-            _toast.Show(Resources.Strings.Moon_Toast_Title, ok
-                ? Resources.Strings.Moon_Toast_Installed
-                : string.Format(Resources.Strings.Moon_Toast_Failed, error ?? ""), error: !ok);
+            var (ok, error) = ace
+                ? await _slsInstaller.InstallAsync(ActivityProgress())
+                : await _slsInstaller.InstallMoonAsync(ActivityProgress());
+            string installed = ace ? Resources.Strings.Sls_Toast_Installed : Resources.Strings.Moon_Toast_Installed;
+            string failed = ace ? Resources.Strings.Sls_Toast_Failed : Resources.Strings.Moon_Toast_Failed;
+            _toast.Show(title, ok ? installed : string.Format(failed, error ?? ""), error: !ok);
             RefreshLinuxLoaderStatus();
-            if (ok && await Platform.ConfirmAsync(
-                    Resources.Strings.Moon_Toast_Title,
-                    Resources.Strings.Mode_Confirm_Body, MessageKind.Warning))
-                await Task.Run(() => _steam.RestartSteam());
+            if (ok && steamWasRunning)
+                await Task.Run(() => _steam.StartSteam());
         }
         finally { EndActivity(); }
+    }
+
+    /// <summary>
+    /// Manual update check (auto-update off). Flashes "Up to date" on the button when current;
+    /// otherwise installs the newer release.
+    /// </summary>
+    private async Task CheckLoaderUpdatesAsync(SlsSteamInstallerService.LoaderFlavor flavor)
+    {
+        StartActivity();
+        try
+        {
+            var (ok, updateAvailable, _, error) = await _slsInstaller.CheckForUpdateAsync(flavor);
+            if (!ok)
+            {
+                string title = flavor == SlsSteamInstallerService.LoaderFlavor.Moon
+                    ? Resources.Strings.Moon_Toast_Title : Resources.Strings.Sls_Toast_Title;
+                _toast.Show(title, string.Format(Resources.Strings.Sls_Toast_AutoUpdateFailed, error ?? ""),
+                    error: true);
+                return;
+            }
+
+            if (!updateAvailable)
+            {
+                if (flavor == SlsSteamInstallerService.LoaderFlavor.Moon)
+                    MoonButtonText = Resources.Strings.Mode_UpToDate;
+                else
+                    SlsButtonText = Resources.Strings.Mode_UpToDate;
+                EndActivity();
+                await Task.Delay(1500);
+                RefreshLinuxLoaderStatus();
+                return;
+            }
+
+            // Newer release: install it (same path as reinstall, with progress).
+            EndActivity();
+            await InstallLoaderAsync(ace: flavor == SlsSteamInstallerService.LoaderFlavor.Ace);
+        }
+        finally
+        {
+            if (IsBusy) EndActivity();
+        }
     }
 
     /// <summary>Removes the active Linux loader so both Mode cards go inactive.</summary>
@@ -214,6 +295,8 @@ public partial class ModeViewModel : ObservableObject
         MoonInstalled = library && moon;
         SlsInstalled = library && !moon;
 
+        OnPropertyChanged(nameof(ShowLoaderReinstallMenu));
+
         if (!library)
         {
             SlsStatusText = Resources.Strings.Sls_Status_NotInstalled;
@@ -223,12 +306,18 @@ public partial class ModeViewModel : ObservableObject
             return;
         }
 
+        // Auto-update on → keep Reinstall on the primary button. Off → Check for updates;
+        // Reinstall moves to the chevron.
+        string activePrimary = _settings.AutoUpdateLoader
+            ? Resources.Strings.Mode_Btn_Reinstall
+            : Resources.Strings.Mode_CheckForUpdates;
+
         if (MoonInstalled)
         {
             MoonStatusText = needsRestart
                 ? Resources.Strings.Moon_Status_NotLoaded
                 : Resources.Strings.Moon_Status_Installed;
-            MoonButtonText = Resources.Strings.Mode_Btn_Reinstall;
+            MoonButtonText = activePrimary;
             SlsStatusText = Resources.Strings.Sls_Status_InactiveMoon;
             SlsButtonText = Resources.Strings.Sls_Banner_Switch;
         }
@@ -237,7 +326,7 @@ public partial class ModeViewModel : ObservableObject
             SlsStatusText = needsRestart
                 ? Resources.Strings.Sls_Status_NotLoaded
                 : Resources.Strings.Sls_Status_Installed;
-            SlsButtonText = Resources.Strings.Mode_Btn_Reinstall;
+            SlsButtonText = activePrimary;
             MoonStatusText = Resources.Strings.Moon_Status_InactiveVanilla;
             MoonButtonText = Resources.Strings.Moon_Banner_Switch;
         }

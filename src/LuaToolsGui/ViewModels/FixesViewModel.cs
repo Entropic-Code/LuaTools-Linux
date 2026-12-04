@@ -158,6 +158,9 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     [ObservableProperty] private string _searchText = "";
     partial void OnSearchTextChanged(string value) => ApplyFilter();
 
+    [RelayCommand]
+    private void ClearSearch() => SearchText = "";
+
     [ObservableProperty] private string? _selectedTagId; // null = "All"
 
     // Appids with a lua in Steam's config/stplug-in ("my games"), so the page can filter the fix

@@ -236,6 +236,9 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     [ObservableProperty] private string _searchText = "";
     partial void OnSearchTextChanged(string value) => ApplyGameFilter();
 
+    [RelayCommand]
+    private void ClearSearch() => SearchText = "";
+
     /// <summary>
     /// The row highlighted in the list. This goes NULL on every page change. The base hands `Items` a
     /// brand-new collection, and the ListBox pushes null back through the binding when the selected item
@@ -1132,6 +1135,9 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
     /// <summary>Free-text filter over all three depot sections at once.</summary>
     [ObservableProperty] private string _depotSearchText = "";
+
+    [RelayCommand]
+    private void ClearDepotSearch() => DepotSearchText = "";
 
     partial void OnDepotSearchTextChanged(string value)
     {

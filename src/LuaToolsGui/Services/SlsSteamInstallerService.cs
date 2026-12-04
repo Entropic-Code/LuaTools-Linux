@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -29,7 +30,29 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    public sealed record Result(bool Ok, string? Error);
+    /// <summary>Persisted next to <c>SLSsteam.so</c> so auto-update can compare against GitHub tags.</summary>
+    private static string InstalledReleasePath =>
+        Path.Combine(SlsSteamService.LibraryDir, "installed-release.json");
+
+    public sealed record Result(bool Ok, string? Error)
+    {
+        /// <summary>True when files were downloaded/replaced (not when already current / skipped).</summary>
+        public bool Updated { get; init; }
+    }
+
+    public enum LoaderFlavor { Ace, Moon }
+
+    private sealed class InstalledRelease
+    {
+        public string? Flavor { get; set; }
+        public string? Tag { get; set; }
+        /// <summary>SHA-256 (hex) of the installed <c>SLSsteam.so</c>.</summary>
+        public string? SoSha256 { get; set; }
+        /// <summary>SHA-256 (hex) of the GitHub archive we installed from (API <c>digest</c>).</summary>
+        public string? ArchiveSha256 { get; set; }
+    }
+
+    private readonly record struct ReleaseAsset(string Tag, string Url, string? ArchiveSha256);
 
     /// <summary>Download the latest AceSLS Any-release archive, extract it, and install the shim + config.</summary>
     public Task<Result> InstallAsync(IProgress<double?>? progress = null, CancellationToken ct = default)
@@ -41,6 +64,82 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
     /// </summary>
     public Task<Result> InstallMoonAsync(IProgress<double?>? progress = null, CancellationToken ct = default)
         => InstallMoonInternalAsync(progress, ct);
+
+    /// <summary>
+    /// Compare the on-disk release tag (+ <c>SLSsteam.so</c> hash) against GitHub latest.
+    /// </summary>
+    public async Task<(bool Ok, bool UpdateAvailable, string? LatestTag, string? Error)> CheckForUpdateAsync(
+        LoaderFlavor flavor, CancellationToken ct = default)
+    {
+        if (Platform.IsWindows)
+            return (false, false, null, "SLSsteam is Linux-only.");
+        if (!File.Exists(SlsSteamService.SoPath))
+            return (false, false, null, "Loader is not installed.");
+
+        var latest = await FetchLatestAsync(flavor, ct);
+        if (latest is null)
+            return (false, false, null, "Couldn't reach GitHub releases (offline?).");
+
+        var saved = ReadInstalledRelease(flavor);
+        string? localSo = Sha256File(SlsSteamService.SoPath);
+
+        // Same tag as GitHub: only re-download if the on-disk .so drifted from what we installed.
+        if (saved?.Tag is not null
+            && string.Equals(saved.Tag, latest.Value.Tag, StringComparison.OrdinalIgnoreCase))
+        {
+            if (saved.SoSha256 is null || localSo is null
+                || string.Equals(saved.SoSha256, localSo, StringComparison.OrdinalIgnoreCase))
+            {
+                // Backfill hash/archive digests written by older installs that only stored the tag.
+                if (saved.SoSha256 is null && localSo is not null)
+                    WriteInstalledRelease(flavor, saved.Tag, localSo, latest.Value.ArchiveSha256 ?? saved.ArchiveSha256);
+                return (true, false, latest.Value.Tag, null);
+            }
+
+            return (true, true, latest.Value.Tag, null);
+        }
+
+        // No marker / different tag → treat as update. Install still hash-compares the .so so an
+        // identical library (missing marker only) is not rewritten.
+        return (true, true, latest.Value.Tag, null);
+    }
+
+    /// <summary>
+    /// If a newer AceSLS / moon release exists for the currently installed flavor, download and
+    /// replace the library files. No-op when nothing is installed or GitHub is unreachable.
+    /// </summary>
+    public async Task<Result> AutoUpdateAsync(CancellationToken ct = default)
+    {
+        if (Platform.IsWindows)
+            return new Result(true, null);
+        if (!File.Exists(SlsSteamService.SoPath))
+            return new Result(true, null);
+        // Hard stop: never rewrite SLSsteam.so under a live Steam LD_AUDIT mapping.
+        if (SteamService.IsSteamRunning())
+            return new Result(true, null);
+
+        LoaderFlavor flavor = SlsSteamService.MoonLoaderInstalled ? LoaderFlavor.Moon : LoaderFlavor.Ace;
+        var check = await CheckForUpdateAsync(flavor, ct);
+        if (!check.Ok || !check.UpdateAvailable)
+            return new Result(true, null);
+
+        // Re-check right before install — Steam may have launched during the download prep.
+        if (SteamService.IsSteamRunning())
+            return new Result(true, null);
+
+        var latest = await FetchLatestAsync(flavor, ct);
+        if (latest is null)
+            return new Result(true, null);
+
+        if (SteamService.IsSteamRunning())
+            return new Result(true, null);
+
+        // Preserve Updated from FinishInstall (false when .so bytes were already identical).
+        // requireSteamOff: download may take a while — abort the rewrite if Steam launched mid-flight.
+        return flavor == LoaderFlavor.Moon
+            ? await InstallMoonInternalAsync(progress: null, ct, latest.Value.Tag, latest.Value.Url, latest.Value.ArchiveSha256, requireSteamOff: true)
+            : await InstallAceAsync(progress: null, ct, latest.Value.Tag, latest.Value.Url, latest.Value.ArchiveSha256, requireSteamOff: true);
+    }
 
     /// <summary>
     /// Removes the shared <c>SLSsteam.so</c> and the launch wrappers that inject <c>LD_AUDIT</c>, so neither
@@ -119,7 +218,10 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         catch { /* best effort */ }
     }
 
-    private async Task<Result> InstallAceAsync(IProgress<double?>? progress, CancellationToken ct)
+    private async Task<Result> InstallAceAsync(
+        IProgress<double?>? progress, CancellationToken ct,
+        string? knownTag = null, string? knownUrl = null, string? knownArchiveSha = null,
+        bool requireSteamOff = false)
     {
         if (Platform.IsWindows)
             return new Result(false, "SLSsteam is Linux-only.");
@@ -129,9 +231,18 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             return new Result(false, "Need 7z (p7zip) to unpack the SLSsteam release. Install it and try again.");
 
         progress?.Report(null);
-        string? assetUrl = await ResolveAceAssetUrlAsync(ct);
+        string? tag = knownTag;
+        string? assetUrl = knownUrl;
+        string? archiveSha = knownArchiveSha;
         if (assetUrl is null)
-            return new Result(false, "Couldn't find an SLSsteam release asset (offline?).");
+        {
+            var latest = await FetchLatestAsync(LoaderFlavor.Ace, ct);
+            if (latest is null)
+                return new Result(false, "Couldn't find an SLSsteam release asset (offline?).");
+            tag = latest.Value.Tag;
+            assetUrl = latest.Value.Url;
+            archiveSha = latest.Value.ArchiveSha256;
+        }
 
         string work = Path.Combine(Path.GetTempPath(), $"luatools-sls-{Guid.NewGuid():N}");
         Directory.CreateDirectory(work);
@@ -139,6 +250,8 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         try
         {
             await gh.DownloadAsync(assetUrl, archive, progress, ct);
+            if (!VerifyArchiveSha(archive, archiveSha, out string? shaError))
+                return new Result(false, shaError);
 
             progress?.Report(null);
             string extracted = Path.Combine(work, "out");
@@ -150,7 +263,7 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             if (binDir is null || !File.Exists(Path.Combine(binDir, "SLSsteam.so")))
                 return new Result(false, "The SLSsteam archive did not contain bin/SLSsteam.so.");
 
-            return FinishInstall(binDir);
+            return FinishInstall(binDir, LoaderFlavor.Ace, tag, archiveSha, requireSteamOff);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { return new Result(false, ex.Message); }
@@ -160,15 +273,27 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         }
     }
 
-    private async Task<Result> InstallMoonInternalAsync(IProgress<double?>? progress, CancellationToken ct)
+    private async Task<Result> InstallMoonInternalAsync(
+        IProgress<double?>? progress, CancellationToken ct,
+        string? knownTag = null, string? knownUrl = null, string? knownArchiveSha = null,
+        bool requireSteamOff = false)
     {
         if (Platform.IsWindows)
             return new Result(false, "slsteam-moon is Linux-only.");
 
         progress?.Report(null);
-        string? assetUrl = await ResolveMoonAssetUrlAsync(ct);
+        string? tag = knownTag;
+        string? assetUrl = knownUrl;
+        string? archiveSha = knownArchiveSha;
         if (assetUrl is null)
-            return new Result(false, "Couldn't find an slsteam-moon release asset (offline?).");
+        {
+            var latest = await FetchLatestAsync(LoaderFlavor.Moon, ct);
+            if (latest is null)
+                return new Result(false, "Couldn't find an slsteam-moon release asset (offline?).");
+            tag = latest.Value.Tag;
+            assetUrl = latest.Value.Url;
+            archiveSha = latest.Value.ArchiveSha256;
+        }
 
         string work = Path.Combine(Path.GetTempPath(), $"luatools-moon-{Guid.NewGuid():N}");
         Directory.CreateDirectory(work);
@@ -176,6 +301,8 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         try
         {
             await gh.DownloadAsync(assetUrl, archive, progress, ct);
+            if (!VerifyArchiveSha(archive, archiveSha, out string? shaError))
+                return new Result(false, shaError);
 
             progress?.Report(null);
             string extracted = Path.Combine(work, "out");
@@ -186,7 +313,7 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             if (binDir is null || !File.Exists(Path.Combine(binDir, "SLSsteam.so")))
                 return new Result(false, "The slsteam-moon archive did not contain bin/SLSsteam.so.");
 
-            return FinishInstall(binDir);
+            return FinishInstall(binDir, LoaderFlavor.Moon, tag, archiveSha, requireSteamOff);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { return new Result(false, ex.Message); }
@@ -196,58 +323,153 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         }
     }
 
-    private Result FinishInstall(string binDir)
+    private Result FinishInstall(
+        string binDir, LoaderFlavor flavor, string? tag, string? archiveSha256,
+        bool requireSteamOff = false)
     {
-        InstallFiles(binDir);
+        if (requireSteamOff && SteamService.IsSteamRunning())
+            return new Result(true, null); // defer — do not touch the live mapped .so
+
+        bool changed = InstallFiles(binDir);
         // Prefer the archive's official config template when present; EnsureDefaultConfig then
         // upgrades stubs, turns NotifyInit off, and keeps any AdditionalApps already licensed.
         EnsureSteamWrappers();
         // Writes/upgrades ~/.config/SLSsteam/config.yaml to the full AceSLS template.
         sls.EnsureDefaultConfig();
-        return new Result(true, null);
+        string? soSha = Sha256File(SlsSteamService.SoPath);
+        if (!string.IsNullOrWhiteSpace(tag))
+            WriteInstalledRelease(flavor, tag, soSha, archiveSha256);
+        return new Result(true, null) { Updated = changed };
     }
 
-    private async Task<string?> ResolveAceAssetUrlAsync(CancellationToken ct)
+    private async Task<ReleaseAsset?> FetchLatestAsync(LoaderFlavor flavor, CancellationToken ct)
     {
-        using var res = await gh.SendAsync(AceReleasesApi, ct);
+        string api = flavor == LoaderFlavor.Moon ? MoonReleasesApi : AceReleasesApi;
+        using var res = await gh.SendAsync(api, ct);
         if (res is null || !res.IsSuccessStatusCode) return null;
 
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+        if (!doc.RootElement.TryGetProperty("tag_name", out var tagEl)) return null;
+        string? tag = tagEl.GetString();
+        if (string.IsNullOrWhiteSpace(tag)) return null;
         if (!doc.RootElement.TryGetProperty("assets", out var assets)) return null;
 
+        var asset = flavor == LoaderFlavor.Moon
+            ? PickMoonAsset(assets)
+            : PickAceAsset(assets);
+        return asset is null ? null : new ReleaseAsset(tag, asset.Value.Url, asset.Value.Sha256);
+    }
+
+    private static (string Url, string? Sha256)? PickAceAsset(JsonElement assets)
+    {
         // Prefer the portable Any-release 7z; fall back to Any-debug, then any .7z.
-        string? Pick(Func<string, bool> pred) =>
-            assets.EnumerateArray()
-                .Select(a => a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null)
-                .FirstOrDefault(u => u is not null && pred(Path.GetFileName(u)));
-
-        return Pick(n => n.Contains("Any-release", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
-               ?? Pick(n => n.Contains("Any", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
-               ?? Pick(n => n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
+        return PickAsset(assets, n => n.Contains("Any-release", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
+               ?? PickAsset(assets, n => n.Contains("Any", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
+               ?? PickAsset(assets, n => n.EndsWith(".7z", StringComparison.OrdinalIgnoreCase));
     }
 
-    private async Task<string?> ResolveMoonAssetUrlAsync(CancellationToken ct)
+    private static (string Url, string? Sha256)? PickMoonAsset(JsonElement assets)
     {
-        using var res = await gh.SendAsync(MoonReleasesApi, ct);
-        if (res is null || !res.IsSuccessStatusCode) return null;
-
-        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
-        if (!doc.RootElement.TryGetProperty("assets", out var assets)) return null;
-
-        string? Pick(Func<string, bool> pred) =>
-            assets.EnumerateArray()
-                .Select(a => a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null)
-                .FirstOrDefault(u => u is not null && pred(Path.GetFileName(u)));
-
         // Official lumen zip (not the .sha256 sidecar). Prefer lumen, then any linux .zip.
-        return Pick(n => n.Contains("lumen", StringComparison.OrdinalIgnoreCase)
-                         && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                         && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
-               ?? Pick(n => n.Contains("linux", StringComparison.OrdinalIgnoreCase)
-                            && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                            && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
-               ?? Pick(n => n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                            && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase));
+        return PickAsset(assets, n => n.Contains("lumen", StringComparison.OrdinalIgnoreCase)
+                                      && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                                      && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
+               ?? PickAsset(assets, n => n.Contains("linux", StringComparison.OrdinalIgnoreCase)
+                                         && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                                         && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
+               ?? PickAsset(assets, n => n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                                         && !n.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static (string Url, string? Sha256)? PickAsset(JsonElement assets, Func<string, bool> pred)
+    {
+        foreach (var a in assets.EnumerateArray())
+        {
+            if (!a.TryGetProperty("browser_download_url", out var uEl)) continue;
+            string? url = uEl.GetString();
+            if (url is null) continue;
+            string name = Path.GetFileName(url);
+            if (!pred(name)) continue;
+            return (url, ParseAssetDigest(a));
+        }
+        return null;
+    }
+
+    /// <summary>GitHub release asset <c>digest</c> looks like <c>sha256:abcdef…</c>.</summary>
+    private static string? ParseAssetDigest(JsonElement asset)
+    {
+        if (!asset.TryGetProperty("digest", out var d)) return null;
+        string? s = d.GetString();
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        const string prefix = "sha256:";
+        return s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? s[prefix.Length..]
+            : s;
+    }
+
+    private static bool VerifyArchiveSha(string archivePath, string? expectedSha, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(expectedSha)) return true; // older releases / no digest
+        string? got = Sha256File(archivePath);
+        if (got is null)
+        {
+            error = "Couldn't hash the downloaded archive.";
+            return false;
+        }
+        if (!string.Equals(got, expectedSha, StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Downloaded archive SHA-256 did not match GitHub's digest.";
+            return false;
+        }
+        return true;
+    }
+
+    private static InstalledRelease? ReadInstalledRelease(LoaderFlavor flavor)
+    {
+        try
+        {
+            if (!File.Exists(InstalledReleasePath)) return null;
+            var saved = JsonSerializer.Deserialize<InstalledRelease>(
+                File.ReadAllText(InstalledReleasePath), JsonOpts);
+            if (saved?.Tag is not { Length: > 0 }) return null;
+            string want = flavor == LoaderFlavor.Moon ? "moon" : "ace";
+            if (!string.Equals(saved.Flavor, want, StringComparison.OrdinalIgnoreCase))
+                return null; // switched flavors — treat as needing a refresh
+            return saved;
+        }
+        catch { return null; }
+    }
+
+    private static void WriteInstalledRelease(
+        LoaderFlavor flavor, string tag, string? soSha256, string? archiveSha256)
+    {
+        try
+        {
+            Directory.CreateDirectory(SlsSteamService.LibraryDir);
+            var payload = new InstalledRelease
+            {
+                Flavor = flavor == LoaderFlavor.Moon ? "moon" : "ace",
+                Tag = tag,
+                SoSha256 = soSha256,
+                ArchiveSha256 = archiveSha256,
+            };
+            string tmp = InstalledReleasePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(payload, JsonOpts));
+            File.Move(tmp, InstalledReleasePath, overwrite: true);
+        }
+        catch { /* best effort: next launch may re-download */ }
+    }
+
+    private static string? Sha256File(string path)
+    {
+        try
+        {
+            using var fs = File.OpenRead(path);
+            byte[] hash = SHA256.HashData(fs);
+            return Convert.ToHexString(hash).ToLowerInvariant();
+        }
+        catch { return null; }
     }
 
     private static string? FindSevenZip()
@@ -314,16 +536,42 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         return Directory.EnumerateDirectories(root, "bin", SearchOption.AllDirectories).FirstOrDefault();
     }
 
-    private static void InstallFiles(string binDir)
+    /// <returns>True when at least one on-disk file's bytes changed.</returns>
+    private static bool InstallFiles(string binDir)
     {
         string dest = SlsSteamService.LibraryDir;
         Directory.CreateDirectory(dest);
         Directory.CreateDirectory(Path.Combine(dest, "path"));
+        bool changed = false;
         foreach (string file in Directory.EnumerateFiles(binDir))
         {
             string name = Path.GetFileName(file);
-            File.Copy(file, Path.Combine(dest, name), overwrite: true);
+            string target = Path.Combine(dest, name);
+
+            // Skip rewrite when content already matches — keeps a live Steam LD_AUDIT mapping
+            // on its existing inode and avoids a pointless multi‑MB replace.
+            string? incoming = Sha256File(file);
+            if (incoming is not null && File.Exists(target)
+                && string.Equals(incoming, Sha256File(target), StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            // Atomic replace: never truncate the live path. Steam keeps SLSsteam.so mapped via
+            // LD_AUDIT; File.Copy(..., overwrite:true) opens the same inode and truncates it,
+            // which SIGSEGVs the client mid-session (seen 2026-12-04). Write a sibling then
+            // rename over — old mapping stays valid until the next Steam start.
+            string tmp = target + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.Copy(file, tmp, overwrite: true);
+                File.Move(tmp, target, overwrite: true);
+                changed = true;
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* best-effort */ }
+            }
         }
+        return changed;
     }
 
     /// <summary>

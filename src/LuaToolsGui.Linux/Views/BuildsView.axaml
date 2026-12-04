@@ -40,7 +40,16 @@
                     <Grid Grid.Row="0" Margin="10,10,10,4">
                         <TextBox Classes="search" MinHeight="32"
                                  Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
-                                 Text="{Binding SearchText, Mode=TwoWay}" />
+                                 Text="{Binding SearchText, Mode=TwoWay}">
+                            <TextBox.InnerRightContent>
+                                <Button Classes="search-clear"
+                                        Command="{Binding ClearSearchCommand}"
+                                        IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                        ToolTip.Tip="{x:Static res:Strings.Manage_Clear}">
+                                    <PathIcon Data="{StaticResource Dismiss}" />
+                                </Button>
+                            </TextBox.InnerRightContent>
+                        </TextBox>
                         <PathIcon Classes="search" Data="{StaticResource Search}" />
                     </Grid>
                     <ScrollViewer Grid.Row="1" Margin="4,0" VerticalScrollBarVisibility="Auto">
@@ -199,7 +208,16 @@
                         <StackPanel Spacing="6" IsVisible="{Binding IsSelectMode}">
                             <Grid>
                                 <TextBox Classes="search" Watermark="{x:Static res:Strings.Builds_Depot_Search}"
-                                         Text="{Binding DepotSearchText, Mode=TwoWay}" />
+                                         Text="{Binding DepotSearchText, Mode=TwoWay}">
+                                    <TextBox.InnerRightContent>
+                                        <Button Classes="search-clear"
+                                                Command="{Binding ClearDepotSearchCommand}"
+                                                IsVisible="{Binding DepotSearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                ToolTip.Tip="{x:Static res:Strings.Manage_Clear}">
+                                            <PathIcon Data="{StaticResource Dismiss}" />
+                                        </Button>
+                                    </TextBox.InnerRightContent>
+                                </TextBox>
                                 <PathIcon Classes="search" Data="{StaticResource Search}" />
                             </Grid>
                             <TextBlock Classes="muted" Text="{x:Static res:Strings.Manage_LoadingDepotInfo}"

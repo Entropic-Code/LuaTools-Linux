@@ -140,6 +140,7 @@ public partial class App : Application
                 services.AddHostedService<LuaMountService>();
                 // If the user quits Steam and starts it again without LD_AUDIT, relaunch with the shim.
                 services.AddHostedService<SteamShimWatchService>();
+                services.AddHostedService<SlsSteamUpdateService>();
                 services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();

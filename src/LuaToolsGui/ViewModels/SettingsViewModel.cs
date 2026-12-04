@@ -64,6 +64,11 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnAutoUpdateAppsChanged(bool value) => _settings.AutoUpdateApps = value;
 
+    /// <summary>Auto-update AceSLS / slsteam-moon from GitHub when a newer release exists (default ON).</summary>
+    [ObservableProperty] private bool _autoUpdateLoader;
+
+    partial void OnAutoUpdateLoaderChanged(bool value) => _settings.AutoUpdateLoader = value;
+
     /// <summary>FastFetch: auto-download from the first available source. Same persisted setting the Add
     /// screen's toggle drives (both read/write SettingsService.FastFetch).</summary>
     [ObservableProperty] private bool _fastFetch;
@@ -242,6 +247,7 @@ public partial class SettingsViewModel : ObservableObject
         RefreshAccount();
         RefreshSteam();
         _autoUpdateApps = settings.AutoUpdateApps; // init from saved value (default ON) without triggering Save
+        _autoUpdateLoader = settings.AutoUpdateLoader;
         _fastFetch = settings.FastFetch;
         _donateKeys = settings.DonateKeys;
         _startWithWindows = settings.StartWithWindows; // default OFF. Init without triggering the registry write

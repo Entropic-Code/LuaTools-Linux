@@ -82,6 +82,9 @@
                                     IsEnabled="{Binding NotBusy}">
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="{x:Static res:Strings.Mode_Btn_Reinstall}"
+                                                  Command="{Binding ReinstallSlsSteamCommand}"
+                                                  IsVisible="{Binding ShowLoaderReinstallMenu}" />
                                         <MenuItem Header="{x:Static res:Strings.Sls_Btn_Uninstall}"
                                                   Command="{Binding UninstallLoaderCommand}" />
                                     </MenuFlyout>
@@ -142,6 +145,9 @@
                                     IsEnabled="{Binding NotBusy}">
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="{x:Static res:Strings.Mode_Btn_Reinstall}"
+                                                  Command="{Binding ReinstallMoonCommand}"
+                                                  IsVisible="{Binding ShowLoaderReinstallMenu}" />
                                         <MenuItem Header="{x:Static res:Strings.Sls_Btn_Uninstall}"
                                                   Command="{Binding UninstallLoaderCommand}" />
                                     </MenuFlyout>

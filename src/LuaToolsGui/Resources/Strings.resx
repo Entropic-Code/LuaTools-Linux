@@ -122,6 +122,8 @@
   <data name="Settings_ResetToAuto" xml:space="preserve"><value>Reset to auto</value></data>
   <data name="Settings_AutoUpdateApps" xml:space="preserve"><value>Auto Update Apps (Don't Lock Manifests)</value></data>
   <data name="Settings_AutoUpdateApps_Hint" xml:space="preserve"><value>Installs without pinning a version, so Steam keeps games updated. Turn off to lock games to the downloaded version.</value></data>
+  <data name="Settings_AutoUpdateLoader" xml:space="preserve"><value>Auto Update Loader</value></data>
+  <data name="Settings_AutoUpdateLoader_Hint" xml:space="preserve"><value>Check GitHub for newer AceSLS or slsteam-moon releases and update the installed shim automatically. On by default.</value></data>
   <data name="Settings_DonateKeys" xml:space="preserve"><value>Donate Decryption Keys</value></data>
   <data name="Settings_DonateKeys_Hint" xml:space="preserve"><value>Off by default. Share spare Steam depot decryption keys to grow the community pool. Only validated keys are sent, never account info or personal data.</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>STARTUP</value></data>
@@ -181,6 +183,8 @@
   <data name="Sls_Toast_Title" xml:space="preserve"><value>SLSsteam</value></data>
   <data name="Sls_Toast_Installed" xml:space="preserve"><value>Installed. Restart Steam from LuaTools so it loads the shim.</value></data>
   <data name="Sls_Toast_Failed" xml:space="preserve"><value>Install failed: {0}</value></data>
+  <data name="Sls_Toast_AutoUpdated" xml:space="preserve"><value>Updated {0}. Restart Steam from LuaTools to load the new shim.</value></data>
+  <data name="Sls_Toast_AutoUpdateFailed" xml:space="preserve"><value>Loader auto-update failed: {0}</value></data>
   <data name="Moon_Mode_Title" xml:space="preserve"><value>slsteam-moon</value></data>
   <data name="Moon_Mode_Subtitle" xml:space="preserve"><value>Fork of SLSsteam that also feeds Steam depot/appinfo data so Steam can size and download games itself (closer to Windows OST/BST). Recommended on Linux when you want Steam to fetch content.</value></data>
   <data name="Moon_Status_NotInstalled" xml:space="preserve"><value>Not installed — Steam will not download unowned apps on its own</value></data>

@@ -384,6 +384,9 @@ public partial class DownloadViewModel : ObservableObject
 
     // ── Search ──────────────────────────────────────────────────────
 
+    [RelayCommand]
+    private void ClearSearch() => SearchText = "";
+
     partial void OnSearchTextChanged(string value)
     {
         if (_suppressSearch) return;

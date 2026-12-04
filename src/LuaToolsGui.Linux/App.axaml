@@ -8,6 +8,15 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://LuaTools/Styles/Icons.axaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Beat Fluent's near-black TextBox focus fill (theme-dictionary scoped). -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#333333" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#15FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#60A5FA" />
+                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">1,1,1,2</Thickness>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <conv:UrlImageConverter x:Key="UrlImage" />
             <conv:CoverImageConverter x:Key="CoverImage" />
             <conv:PageDisplayConverter x:Key="PageDisplay" />

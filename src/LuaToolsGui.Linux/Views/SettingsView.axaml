@@ -142,6 +142,15 @@
 
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="2">
+                            <TextBlock Classes="section-title" Text="{x:Static res:Strings.Settings_AutoUpdateLoader}" />
+                            <TextBlock Classes="hint" Text="{x:Static res:Strings.Settings_AutoUpdateLoader_Hint}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                                      IsChecked="{Binding AutoUpdateLoader}" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2">
                             <TextBlock Classes="section-title" Text="{x:Static res:Strings.Add_FastFetch}" />
                             <TextBlock Classes="hint" Text="{x:Static res:Strings.Add_FastFetch_Hint}" />
                         </StackPanel>
