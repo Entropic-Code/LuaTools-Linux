@@ -94,7 +94,8 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             {
                 // Read may follow a symlink into Steam's deb-installer tree; only remove if we patched it.
                 string text = File.ReadAllText(dest);
-                if (!text.Contains("LD_AUDIT=", StringComparison.Ordinal)) continue;
+                if (!text.Contains("LD_AUDIT=", StringComparison.Ordinal)
+                    && !text.Contains(".local/bin/steam", StringComparison.Ordinal)) continue;
                 // Delete our real file (or a stale link) — never write through into deb-installer.
                 // Leaving the path missing lets Debian's /usr/games/steam recreate its normal symlink
                 // on the next launch; replacing it with the distro "Install Steam" stub would block that.
@@ -334,9 +335,8 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
     /// Safe to call repeatedly (e.g. on Home load) so an existing install picks up fixed wrappers.
     /// Debian's steam.desktop uses <c>Exec=sh -c '… steam %U'</c>, not an absolute path — the old
     /// <c>Exec=/</c> rewrite never matched, so menu launches never got <c>LD_AUDIT</c>. We now
-    /// prefix any Exec= with <c>env …</c>, and also drop a <c>~/.local/bin/steam</c> shim so the
-    /// bare <c>steam</c> inside that shell line resolves to a wrapped binary (PATH already prefers
-    /// ~/.local/bin on most desktops).
+    /// drop <c>~/.local/bin/steam*</c> wrappers and point desktop Exec lines at them; only odd
+    /// templates that cannot be rewritten cleanly fall back to an inline <c>env …</c> prefix.
     /// <para>
     /// Critical on Debian/Ubuntu: <c>/usr/games/steam</c> regenerates
     /// <c>~/.steam/.../deb-installer/steam.desktop</c> from the proprietary launcher and then runs
@@ -351,6 +351,27 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
         if (!File.Exists(so)) return;
 
         string envPrefix = $"STEAM_FORCE_CLIENT=steamrt64 LD_AUDIT=\"{so}\"";
+        string localBin = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin");
+        Directory.CreateDirectory(localBin);
+        string wrapDir = Path.Combine(SlsSteamService.LibraryDir, "path");
+        Directory.CreateDirectory(wrapDir);
+
+        // Build/refresh wrappers first so desktop entries can point to known-good absolute paths.
+        foreach (string exe in new[] { "steam", "steam-runtime", "steam-native" })
+        {
+            string? real = ResolveRealSteam(exe, wrapDir, localBin);
+            if (real is null) continue;
+
+            // Guard LD_AUDIT at runtime: if the shim disappears, fall back to a normal Steam launch
+            // instead of crashing from a stale desktop/path wrapper.
+            string script =
+                $"#!/bin/sh\nexport STEAM_FORCE_CLIENT=steamrt64\nif [ -f \"{so}\" ]; then\n  export LD_AUDIT=\"{so}\"\nelse\n  unset LD_AUDIT\nfi\nexec \"{real}\" \"$@\"\n";
+
+            WriteWrapper(Path.Combine(wrapDir, exe), script);
+            WriteWrapper(Path.Combine(localBin, exe), script);
+        }
+
         string apps = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "applications");
         Directory.CreateDirectory(apps);
@@ -360,6 +381,7 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             string? text = ReadDesktopTemplate(name);
             if (text is null) continue;
             string dest = Path.Combine(apps, name);
+            string launcher = Path.Combine(localBin, name == "steam-native.desktop" ? "steam-native" : "steam");
 
             // Replace a Debian/Steam-managed symlink so WriteAllText cannot mutate the
             // deb-installer copy (and so the next /usr/games/steam run won't clobber us).
@@ -374,7 +396,13 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             text = Regex.Replace(text,
                 @"(?m)^Exec=(?:env\s+(?:STEAM_FORCE_CLIENT=\S+\s+)?LD_AUDIT=\S+\s+)+",
                 "Exec=");
-            text = Regex.Replace(text, @"(?m)^Exec=", $"Exec=env {envPrefix} ");
+            // Prefer wrapper launchers in ~/.local/bin to keep .desktop lines simple and avoid
+            // injecting LD_AUDIT into unrelated shell fragments.
+            text = Regex.Replace(text, @"(?m)^Exec=(?:steam|/usr/games/steam|/usr/bin/steam)(\s.*)?$",
+                $"Exec=\"{launcher}\"$1");
+            // Fallback for unusual templates that don't expose a steam binary token.
+            if (!Regex.IsMatch(text, @"(?m)^Exec=""?.*\.local/bin/steam"))
+                text = Regex.Replace(text, @"(?m)^Exec=", $"Exec=env {envPrefix} ");
             File.WriteAllText(dest, text);
             try
             {
@@ -386,26 +414,6 @@ public sealed class SlsSteamInstallerService(GithubProxy gh, SlsSteamService sls
             catch { /* chmod best effort */ }
         }
 
-        string wrapDir = Path.Combine(SlsSteamService.LibraryDir, "path");
-        Directory.CreateDirectory(wrapDir);
-
-        // ~/.local/bin is usually first on PATH; without a shim there, Debian's
-        // Exec=sh -c '… steam %U' still hits /usr/games/steam with no LD_AUDIT.
-        string localBin = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin");
-        Directory.CreateDirectory(localBin);
-
-        foreach (string exe in new[] { "steam", "steam-runtime", "steam-native" })
-        {
-            string? real = ResolveRealSteam(exe, wrapDir, localBin);
-            if (real is null) continue;
-
-            string script =
-                $"#!/bin/sh\nexport STEAM_FORCE_CLIENT=steamrt64\nexport LD_AUDIT=\"{so}\"\nexec \"{real}\" \"$@\"\n";
-
-            WriteWrapper(Path.Combine(wrapDir, exe), script);
-            WriteWrapper(Path.Combine(localBin, exe), script);
-        }
     }
 
     /// <summary>

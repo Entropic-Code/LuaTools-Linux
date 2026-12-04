@@ -376,8 +376,9 @@ public sealed partial class SlsSteamService
                 File.WriteAllText(path, text);
             }
 
-            // AceSLS ignores luaappids.yaml; only create/maintain it when moon is the installed shim.
-            if (MoonLoaderInstalled) AddManagedAppId(appId);
+            // AceSLS ignores luaappids.yaml, while moon hot-reloads it. Always keep it in sync so a
+            // moon-detection miss cannot silently disable live licensing updates.
+            AddManagedAppId(appId);
             return (true, null);
         }
         catch (Exception ex) { return (false, ex.Message); }
