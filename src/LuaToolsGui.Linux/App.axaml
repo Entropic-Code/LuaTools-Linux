@@ -11,10 +11,10 @@
             <!-- Beat Fluent's near-black TextBox focus fill (theme-dictionary scoped). -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#333333" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#2A2A2A" />
                     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#15FFFFFF" />
                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#60A5FA" />
-                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">1,1,1,2</Thickness>
+                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0,0,0,2</Thickness>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <conv:UrlImageConverter x:Key="UrlImage" />

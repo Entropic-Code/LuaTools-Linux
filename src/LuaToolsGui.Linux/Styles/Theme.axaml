@@ -45,13 +45,13 @@
         <SolidColorBrush x:Key="GreenBrush" Color="#34D399" />
         <SolidColorBrush x:Key="AmberBrush" Color="#FBBF24" />
 
-        <!-- Fluent TextBox focus tokens: mid grey + blue underline (not near-black). -->
-        <SolidColorBrush x:Key="TextBoxFocusFillBrush" Color="#333333" />
+        <!-- Fluent TextBox focus tokens: dark grey fill + blue bottom underline only. -->
+        <SolidColorBrush x:Key="TextBoxFocusFillBrush" Color="#2A2A2A" />
         <SolidColorBrush x:Key="TextBoxFocusAccentBrush" Color="#60A5FA" />
-        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#333333" />
+        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#2A2A2A" />
         <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#15FFFFFF" />
         <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#60A5FA" />
-        <Thickness x:Key="TextControlBorderThemeThicknessFocused">1,1,1,2</Thickness>
+        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0,0,0,2</Thickness>
 
         <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource ControlFillBrush}" />
@@ -397,9 +397,9 @@
     </Style>
 
     <!-- ── Inputs ───────────────────────────────────────────────────── -->
-    <!-- Match Windows WPF-UI TextBox: soft fill at rest; focused = mid grey + blue
-         underline. Fluent paints PART_BorderElement from TextControl*Focused
-         resources, so those are overridden in Styles.Resources above. -->
+    <!-- Match Windows WPF-UI TextBox: soft fill at rest; focused = darker grey +
+         blue bottom underline only (no blue ring). Fluent paints PART_BorderElement
+         from TextControl*Focused resources, so those are overridden above. -->
     <Style Selector="TextBox">
         <Setter Property="Background" Value="{DynamicResource ControlFillBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeBrush}" />
@@ -416,12 +416,12 @@
         <Setter Property="Background" Value="{DynamicResource ControlFillHoverBrush}" />
     </Style>
 
-    <!-- WinUI accent underline: thin sides/top, thicker blue bottom edge. -->
+    <!-- WinUI accent: dark fill, blue line on the bottom edge only. -->
     <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
         <Setter Property="Background" Value="{DynamicResource TextBoxFocusFillBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource TextBoxFocusAccentBrush}" />
-        <Setter Property="BorderThickness" Value="1,1,1,2" />
-        <Setter Property="CornerRadius" Value="6,6,4,4" />
+        <Setter Property="BorderThickness" Value="0,0,0,2" />
+        <Setter Property="CornerRadius" Value="6" />
     </Style>
 
     <Style Selector="TextBox.search">
