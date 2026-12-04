@@ -25,7 +25,8 @@ public class ManifestJobFactory(
     DepotDownloaderService depotTool,
     SteamDepotInfo depotInfo,
     SteamAutoCrackService sac,
-    AppliedFixIndexService fixIndex)
+    AppliedFixIndexService fixIndex,
+    SlsSteamService sls)
 {
     // ── Job builders ─────────────────────────────────────────────────
 
@@ -68,7 +69,7 @@ public class ManifestJobFactory(
             Resources.Strings.Downloads_Kind_Dlc,
             covers.GetLocalPath(appId),
             (_, progress, ct) => api.GenerateDlcAsync(appId.ToString(), baseAppId, gameName, progress, ct),
-            (file, _, _) => Task.FromResult(InstallDlc(file, appId, title)),
+            (file, _, _) => Task.FromResult(InstallDlc(file, appId, baseAppId, title)),
             ConfirmAsync: null,
             OnFinished: onFinished,
             OnReveal: onReveal);
@@ -76,7 +77,7 @@ public class ManifestJobFactory(
 
     /// <summary>DLC unlock lua into stplug-in. Same install path as a bare manifest lua, with a DLC-specific
     /// status line (content comes with the base game / next Steam launch, not as its own depot download).</summary>
-    private JobResult InstallDlc(DownloadedFile file, long appId, string gameName)
+    private JobResult InstallDlc(DownloadedFile file, long appId, string baseAppId, string gameName)
     {
         try
         {
@@ -88,6 +89,10 @@ public class ManifestJobFactory(
             if (result.AnyFailed)
                 return new JobResult(false,
                     string.Format(Resources.Strings.Add_Status_InstallFailed, result.Failed.Count));
+
+            // Moon's DLC availability hooks need the parent managed + DlcData; a bare dlc lua is not enough.
+            if (sls.IsAvailable && long.TryParse(baseAppId, out long parentId) && parentId > 0)
+                sls.AddManagedDlc(parentId, appId, gameName);
 
             return new JobResult(true,
                 string.Format(Resources.Strings.Add_Status_AddedDlc, gameName),

@@ -394,6 +394,38 @@ public sealed partial class SlsSteamService
             RemoveAppIdFrom(LuaAppIdsPath, appId);
             var managed = ReadManagedState();
             if (managed.Remove(appId)) WriteManagedState(managed);
+            ForgetDlcAndMaybeParent(appId);
+            return (true, null);
+        }
+        catch (Exception ex) { return (false, ex.Message); }
+    }
+
+    /// <summary>
+    /// License a DLC unlock for moon's live DLC hooks. A bare <c>&lt;dlcId&gt;.lua</c> alone is not
+    /// enough: moon only marks DLC available via <c>isAddedAppDlcId</c>, which is fed by
+    /// <c>DlcData</c> under a <b>managed parent</b> (or by DLC discovered from a managed base's
+    /// appinfo). Content DLC can still download from the DLC app being managed; ownership-only
+    /// DLC (HUD packs, etc.) stays invisible in Steam until the parent+DlcData path is written.
+    /// Idempotent; hot-reloads through moon's config / luaappids watchers.
+    /// </summary>
+    public (bool Ok, string? Error) AddManagedDlc(long parentAppId, long dlcAppId, string? dlcName)
+    {
+        if (parentAppId <= 0 || dlcAppId <= 0)
+            return (false, "Invalid DLC parent/app id");
+        if (ConfigPath is null) return (false, "SLSsteam is not installed");
+
+        var (ok, error) = AddApp(dlcAppId);
+        if (!ok) return (ok, error);
+
+        try
+        {
+            // Parent must be managed for DlcData to authorize the child, but it must NOT join
+            // .luatools: there is usually no parent lua, and PruneManagedApps would yank it every
+            // sync cycle.
+            EnsureListedAppId(parentAppId, trackAsLuaToolsManaged: false);
+            UpsertDlcData(parentAppId, dlcAppId,
+                string.IsNullOrWhiteSpace(dlcName) ? dlcAppId.ToString() : dlcName!);
+            RememberDlcParent(dlcAppId, parentAppId);
             return (true, null);
         }
         catch (Exception ex) { return (false, ex.Message); }
@@ -414,26 +446,47 @@ public sealed partial class SlsSteamService
         return AppIdEntry().Matches(block).Any(m => m.Groups[1].Value == appId.ToString());
     }
 
-    /// <summary>Append to <c>luaappids.yaml</c>, the managed source moon hot-reloads live.</summary>
-    private static void AddManagedAppId(long appId)
+    /// <summary>Append to <c>luaappids.yaml</c> (and track in .luatools) — moon hot-reloads live.</summary>
+    private void AddManagedAppId(long appId) =>
+        EnsureListedAppId(appId, trackAsLuaToolsManaged: true);
+
+    /// <summary>
+    /// Put <paramref name="appId"/> in AceSLS <c>AdditionalApps</c> and moon's <c>luaappids.yaml</c>.
+    /// When <paramref name="trackAsLuaToolsManaged"/> is false, skip <c>.luatools</c> so prune will not
+    /// remove a DLC parent that has no stplug-in lua of its own.
+    /// </summary>
+    private void EnsureListedAppId(long appId, bool trackAsLuaToolsManaged)
     {
-        string path = LuaAppIdsPath;
-        string text = File.Exists(path) ? File.ReadAllText(path) : "";
-        if (!ContainsAppId(text, appId))
+        if (ConfigPath is { } path)
         {
-            // A hand-authored file we can't anchor on is left untouched rather than clobbered.
-            if (string.IsNullOrWhiteSpace(text))
-                text = "AdditionalApps:\n";
-
-            var key = AppIdsKey().Match(text);
-            if (!key.Success) return;
-
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            text = text.Insert(key.Index + key.Length, $"\n  - {appId}");
-            WriteAtomic(path, text);
+            string text = File.ReadAllText(path);
+            if (!ContainsAppId(text, appId))
+            {
+                var key = AppIdsKey().Match(text);
+                if (key.Success)
+                {
+                    EnsureBackup(path);
+                    WriteAtomic(path, text.Insert(key.Index + key.Length, $"\n  - {appId}"));
+                }
+            }
         }
 
-        AddManagedState(appId);
+        string luaPath = LuaAppIdsPath;
+        string luaText = File.Exists(luaPath) ? File.ReadAllText(luaPath) : "";
+        if (!ContainsAppId(luaText, appId))
+        {
+            if (string.IsNullOrWhiteSpace(luaText))
+                luaText = "AdditionalApps:\n";
+
+            var key = AppIdsKey().Match(luaText);
+            if (key.Success)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(luaPath)!);
+                WriteAtomic(luaPath, luaText.Insert(key.Index + key.Length, $"\n  - {appId}"));
+            }
+        }
+
+        if (trackAsLuaToolsManaged) AddManagedState(appId);
     }
 
     /// <summary>
@@ -441,6 +494,9 @@ public sealed partial class SlsSteamService
     /// deletes an entry the user or the store-page plugin authored by hand.
     /// </summary>
     private static string ManagedStatePath => LuaAppIdsPath + ".luatools";
+
+    /// <summary>DLC appid → parent appid, so prune can drop <c>DlcData</c> and orphan parents.</summary>
+    private static string DlcParentsPath => LuaAppIdsPath + ".dlcparents";
 
     private static void AddManagedState(long appId)
     {
@@ -469,6 +525,151 @@ public sealed partial class SlsSteamService
             ids.Count == 0 ? "" : string.Join('\n', ids.Order()) + "\n");
     }
 
+    private static Dictionary<long, long> ReadDlcParents()
+    {
+        try
+        {
+            if (!File.Exists(DlcParentsPath)) return [];
+            var map = new Dictionary<long, long>();
+            foreach (string line in File.ReadAllLines(DlcParentsPath))
+            {
+                string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (parts.Length >= 2
+                    && long.TryParse(parts[0], out long dlc)
+                    && long.TryParse(parts[1], out long parent)
+                    && dlc > 0 && parent > 0)
+                    map[dlc] = parent;
+            }
+            return map;
+        }
+        catch { return []; }
+    }
+
+    private static void WriteDlcParents(Dictionary<long, long> map)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(DlcParentsPath)!);
+        WriteAtomic(DlcParentsPath,
+            map.Count == 0 ? "" :
+            string.Join('\n', map.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + "\n");
+    }
+
+    private static void RememberDlcParent(long dlcAppId, long parentAppId)
+    {
+        var map = ReadDlcParents();
+        if (map.TryGetValue(dlcAppId, out long existing) && existing == parentAppId) return;
+        map[dlcAppId] = parentAppId;
+        WriteDlcParents(map);
+    }
+
+    private void ForgetDlcAndMaybeParent(long dlcAppId)
+    {
+        var map = ReadDlcParents();
+        if (!map.Remove(dlcAppId, out long parentAppId)) return;
+        WriteDlcParents(map);
+        RemoveDlcDataEntry(parentAppId, dlcAppId);
+        if (!map.Values.Contains(parentAppId))
+            UnlistParentIfUnused(parentAppId);
+    }
+
+    private void UnlistParentIfUnused(long parentAppId)
+    {
+        // Only remove from luaappids/AdditionalApps when it is not a tracked lua app.
+        if (ReadManagedState().Contains(parentAppId)) return;
+        if (ConfigPath is { } path) RemoveAppIdFrom(path, parentAppId);
+        RemoveAppIdFrom(LuaAppIdsPath, parentAppId);
+    }
+
+    [GeneratedRegex(@"(?m)^DlcData:[ \t]*$")]
+    private static partial Regex DlcDataKey();
+
+    /// <summary>
+    /// Insert/update <c>DlcData:&lt;parent&gt;:&lt;dlc&gt;: "name"</c> in config.yaml. Moon reloads this
+    /// on the config FileWatcher and feeds it into <c>setConfiguredAppDlcIds</c>.
+    /// </summary>
+    private void UpsertDlcData(long parentAppId, long dlcAppId, string dlcName)
+    {
+        if (ConfigPath is not { } path) return;
+        string text = File.ReadAllText(path);
+        var key = DlcDataKey().Match(text);
+        if (!key.Success) return;
+
+        string safeName = dlcName.Replace("\"", "'", StringComparison.Ordinal);
+        string entryLine = $"    {dlcAppId}: \"{safeName}\"";
+        string parentHeader = $"  {parentAppId}:";
+
+        int blockStart = key.Index + key.Length;
+        string rest = text[blockStart..];
+        var nextTop = Regex.Match(rest, @"(?m)^[^\s#].*$");
+        int blockEnd = blockStart + (nextTop.Success ? nextTop.Index : rest.Length);
+        string block = text[blockStart..blockEnd];
+
+        var parentMatch = Regex.Match(block, $@"(?m)^[ \t]*{parentAppId}:[ \t]*$");
+        if (!parentMatch.Success)
+        {
+            string insert = $"\n{parentHeader}\n{entryLine}";
+            block += insert;
+        }
+        else
+        {
+            int parentBodyStart = parentMatch.Index + parentMatch.Length;
+            string afterParent = block[parentBodyStart..];
+            var nextParent = Regex.Match(afterParent, @"(?m)^[ \t]*\d+:[ \t]*$");
+            int parentBodyEnd = parentBodyStart + (nextParent.Success ? nextParent.Index : afterParent.Length);
+            string parentBody = block[parentBodyStart..parentBodyEnd];
+
+            if (Regex.IsMatch(parentBody, $@"(?m)^[ \t]*{dlcAppId}:[ \t]*"))
+            {
+                parentBody = Regex.Replace(parentBody,
+                    $@"(?m)^[ \t]*{dlcAppId}:[ \t]*.*$",
+                    entryLine);
+            }
+            else
+            {
+                parentBody = "\n" + entryLine + parentBody;
+            }
+            block = block[..parentBodyStart] + parentBody + block[parentBodyEnd..];
+        }
+
+        if (!block.EndsWith('\n')) block += "\n";
+
+        EnsureBackup(path);
+        WriteAtomic(path, text[..blockStart] + block + text[blockEnd..]);
+    }
+
+    private void RemoveDlcDataEntry(long parentAppId, long dlcAppId)
+    {
+        if (ConfigPath is not { } path || !File.Exists(path)) return;
+        string text = File.ReadAllText(path);
+        var key = DlcDataKey().Match(text);
+        if (!key.Success) return;
+
+        int blockStart = key.Index + key.Length;
+        string rest = text[blockStart..];
+        var nextTop = Regex.Match(rest, @"(?m)^[^\s#].*$");
+        int blockEnd = blockStart + (nextTop.Success ? nextTop.Index : rest.Length);
+        string block = text[blockStart..blockEnd];
+
+        var parentMatch = Regex.Match(block, $@"(?m)^[ \t]*{parentAppId}:[ \t]*$");
+        if (!parentMatch.Success) return;
+
+        int parentBodyStart = parentMatch.Index + parentMatch.Length;
+        string afterParent = block[parentBodyStart..];
+        var nextParent = Regex.Match(afterParent, @"(?m)^[ \t]*\d+:[ \t]*$");
+        int parentBodyEnd = parentBodyStart + (nextParent.Success ? nextParent.Index : afterParent.Length);
+        string parentBody = block[parentBodyStart..parentBodyEnd];
+        string updatedBody = Regex.Replace(parentBody, $@"(?m)^[ \t]*{dlcAppId}:[ \t]*.*(?:\r?\n|$)", "");
+        if (updatedBody == parentBody) return;
+
+        bool parentEmpty = string.IsNullOrWhiteSpace(updatedBody);
+        if (parentEmpty)
+            block = block[..parentMatch.Index] + block[parentBodyEnd..];
+        else
+            block = block[..parentBodyStart] + updatedBody + block[parentBodyEnd..];
+
+        EnsureBackup(path);
+        WriteAtomic(path, text[..blockStart] + block + text[blockEnd..]);
+    }
+
     /// <summary>
     /// Drop LuaTools-added ids whose lua has disappeared from stplug-in. Without this, writing to the
     /// managed list would keep removed games licensed (moon would keep hot-adding them from the file).
@@ -480,14 +681,31 @@ public sealed partial class SlsSteamService
             var live = liveAppIds.ToHashSet();
             var managed = ReadManagedState();
             var stale = managed.Where(id => !live.Contains(id)).ToList();
-            if (stale.Count == 0) return;
-
             foreach (long id in stale)
             {
                 RemoveAppIdFrom(LuaAppIdsPath, id);
+                if (ConfigPath is { } path) RemoveAppIdFrom(path, id);
                 managed.Remove(id);
+                ForgetDlcAndMaybeParent(id);
             }
-            WriteManagedState(managed);
+            if (stale.Count > 0) WriteManagedState(managed);
+
+            // DLC parents sit in luaappids without a .luatools row; drop once no child lua remains.
+            var beforeParents = ReadDlcParents();
+            var parentsBefore = beforeParents.Values.ToHashSet();
+            bool mapChanged = false;
+            foreach (long dlc in beforeParents.Keys.Where(id => !live.Contains(id)).ToList())
+            {
+                long parent = beforeParents[dlc];
+                beforeParents.Remove(dlc);
+                RemoveDlcDataEntry(parent, dlc);
+                mapChanged = true;
+            }
+            if (mapChanged) WriteDlcParents(beforeParents);
+
+            var parentsAfter = ReadDlcParents().Values.ToHashSet();
+            foreach (long parent in parentsBefore.Where(p => !parentsAfter.Contains(p)))
+                UnlistParentIfUnused(parent);
         }
         catch { /* best effort: a stale licence is better than a failed sync */ }
     }
