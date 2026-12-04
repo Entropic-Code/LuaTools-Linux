@@ -183,6 +183,10 @@ public class AuthService
             {
                 ctx = await listener.GetContextAsync().WaitAsync(timeout.Token);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw; // user cancelled: let the caller reset without a timeout message
+            }
             catch (OperationCanceledException)
             {
                 throw new AuthException(Resources.Strings.Auth_Err_Timeout);

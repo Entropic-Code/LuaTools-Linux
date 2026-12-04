@@ -91,9 +91,32 @@ public partial class OnboardingViewModel : ObservableObject
         if (IsSigningIn) return;
         IsSigningIn = true;
         StatusLine = null;
-        try { await _auth.SignInAsync(); }
+
+        var cts = new CancellationTokenSource();
+        _signInCts = cts;
+        try { await _auth.SignInAsync(cts.Token); }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // User cancelled while waiting for the browser; return to idle silently.
+        }
         catch (Exception ex) { StatusLine = ex.Message; }
-        finally { IsSigningIn = false; }
+        finally
+        {
+            if (ReferenceEquals(_signInCts, cts)) _signInCts = null;
+            cts.Dispose();
+            IsSigningIn = false;
+        }
+    }
+
+    private CancellationTokenSource? _signInCts;
+
+    /// <summary>Abort a sign-in that is still waiting for the browser callback.</summary>
+    [RelayCommand]
+    private void CancelSignIn()
+    {
+        var cts = _signInCts;
+        if (cts is null) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { /* already finished */ }
     }
 
     /// <summary>"Let's go!". Mark onboarding done, close the overlay immediately, then apply the chosen

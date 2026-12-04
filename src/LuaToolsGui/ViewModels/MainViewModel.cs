@@ -58,15 +58,25 @@ public partial class MainViewModel : ObservableObject
         IsGuest = _auth.IsGuest;
     }
 
+    private CancellationTokenSource? _signInCts;
+
     [RelayCommand]
     private async Task SignInAsync()
     {
         if (IsSigningIn) return;
         IsSigningIn = true;
         SignInError = null;
+
+        var cts = new CancellationTokenSource();
+        _signInCts = cts;
         try
         {
-            await _auth.SignInAsync();
+            await _auth.SignInAsync(cts.Token);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Closing the browser leaves the localhost listener waiting; Cancel is the escape hatch.
+            // Just return to idle — the sign-in button reappearing is the confirmation.
         }
         catch (Exception ex)
         {
@@ -74,8 +84,19 @@ public partial class MainViewModel : ObservableObject
         }
         finally
         {
+            if (ReferenceEquals(_signInCts, cts)) _signInCts = null;
+            cts.Dispose();
             IsSigningIn = false;
         }
+    }
+
+    /// <summary>Abort a sign-in that is still waiting for the browser callback.</summary>
+    [RelayCommand]
+    private void CancelSignIn()
+    {
+        var cts = _signInCts;
+        if (cts is null) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { /* already finished */ }
     }
 
     /// <summary>Confirm, then kill + relaunch Steam so newly added/removed luas take effect.</summary>

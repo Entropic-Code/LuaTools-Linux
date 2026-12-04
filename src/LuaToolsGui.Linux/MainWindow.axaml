@@ -94,14 +94,20 @@
                                             Command="{Binding SignInCommand}"
                                             Content="{x:Static res:Strings.Nav_SignInDiscord}"
                                             IsVisible="{Binding !IsSigningIn}" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8"
+                                    <StackPanel Spacing="2"
                                                 HorizontalAlignment="Center"
                                                 IsVisible="{Binding IsSigningIn}">
-                                        <PathIcon Classes="spinner" Data="{StaticResource Refresh}"
-                                                  Width="14" Height="14" VerticalAlignment="Center" />
-                                        <TextBlock Classes="tiny" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                                    HorizontalAlignment="Center">
+                                            <PathIcon Classes="spinner" Data="{StaticResource Refresh}"
+                                                      Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Classes="tiny" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
+                                        </StackPanel>
+                                        <Button Classes="ghost" HorizontalAlignment="Center"
+                                                Content="{x:Static res:Strings.Mode_Cancel}"
+                                                Command="{Binding CancelSignInCommand}" />
                                     </StackPanel>
                                     <TextBlock Classes="tiny" Foreground="#f87171" TextWrapping="Wrap"
                                                Text="{Binding SignInError}"

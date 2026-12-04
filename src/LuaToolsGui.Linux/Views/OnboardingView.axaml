@@ -28,6 +28,9 @@
                                           Width="14" Height="14" />
                                 <TextBlock Classes="tiny" VerticalAlignment="Center"
                                            Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
+                                <Button Classes="ghost" VerticalAlignment="Center"
+                                        Content="{x:Static res:Strings.Mode_Cancel}"
+                                        Command="{Binding CancelSignInCommand}" />
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
