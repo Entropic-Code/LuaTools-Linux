@@ -28,7 +28,55 @@ PLACEHOLDER_RE = re.compile(r'\{(\d+)\}')
 # This list IS the handoff to the translation pass. When a feature's UI is final: translate its keys
 # across every Strings.<tag>.resx, clear them from here, and this check goes back to demanding full
 # parity. Anything left here is untranslated in all 29 languages.
-PENDING_TRANSLATION: set[str] = set()
+PENDING_TRANSLATION: set[str] = {
+    # Linux SLS/Moon UX copy is still being iterated; keep these English-only temporarily.
+    "Add_Status_AddedDlc",
+    "Add_Status_AlreadyAddedDlc",
+    "Home_SlsMissing",
+    "Home_SlsNotLoaded",
+    "Home_SlsReady",
+    "Moon_Banner_Install",
+    "Moon_Banner_Switch",
+    "Moon_Mode_Subtitle",
+    "Moon_Mode_Title",
+    "Moon_Status_InactiveVanilla",
+    "Moon_Status_Installed",
+    "Moon_Status_NotInstalled",
+    "Moon_Status_NotLoaded",
+    "Moon_Toast_Failed",
+    "Moon_Toast_Installed",
+    "Moon_Toast_Title",
+    "Plugin_Status_LinuxRestartSteam",
+    "Plugin_Toast_InstalledLinux",
+    "Plugin_Toast_RemovedLinux",
+    "Sls_Banner_Body",
+    "Sls_Banner_Install",
+    "Sls_Banner_Installing",
+    "Sls_Banner_Switch",
+    "Sls_Banner_Title",
+    "Sls_Btn_Uninstall",
+    "Sls_Mode_PageSubtitle",
+    "Sls_Mode_Subtitle",
+    "Sls_Mode_Title",
+    "Sls_Onboarding_Detail",
+    "Sls_Onboarding_Title",
+    "Sls_RestartBanner_Body",
+    "Sls_RestartBanner_Button",
+    "Sls_RestartBanner_Title",
+    "Sls_Status_InactiveMoon",
+    "Sls_Status_Installed",
+    "Sls_Status_NotInstalled",
+    "Sls_Status_NotLoaded",
+    "Sls_Toast_AutoRestart",
+    "Sls_Toast_Failed",
+    "Sls_Toast_Installed",
+    "Sls_Toast_NeedsRestart",
+    "Sls_Toast_Title",
+    "Sls_Uninstall_Body",
+    "Sls_Uninstall_Done",
+    "Sls_Uninstall_Failed",
+    "Sls_Uninstall_Title",
+}
 # Empty on purpose: every key is translated in all 29 languages, so the parity check above is
 # unconditional. Add a key here ONLY while its feature's UI is still moving, and clear it again
 # as soon as the translations land. Anything listed is English-only for every user.
