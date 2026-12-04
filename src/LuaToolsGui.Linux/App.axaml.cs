@@ -312,7 +312,12 @@ public partial class App : Application
 
         RunUpdateFlow = () => Services.GetRequiredService<UpdateService>().CheckAndStageAsync();
         _ = window.StartAsync();
-        if (!Program.StartMinimized)
+        if (Program.StartMinimized)
+        {
+            // Autostart (--minimized): tray only, no splash/taskbar flash. Tray mounts from MainWindow.
+            window.ShowInTaskbar = false;
+        }
+        else
         {
             // Close the splash only once the real window has had its render pass, so there is no
             // flash of empty desktop between the two.
@@ -325,14 +330,21 @@ public partial class App : Application
             window.Show();
         }
 
-        TraceStartup("window shown");
+        TraceStartup(Program.StartMinimized ? "window concealed (minimized start)" : "window shown");
 
         // Desktop integration spawns xdg helpers (menu entry, icon cache, luatools:// handler). It runs
         // off the UI thread and after the window is on screen, so none of it delays the launch.
+        // Refresh the autostart .desktop when enabled so Exec keeps a current path + DOTNET_ROOT.
         _ = Task.Run(() =>
         {
             try { DesktopEntryService.EnsureRegistered(); } catch { /* best effort */ }
             try { ProtocolService.Register(); } catch { /* best effort */ }
+            try
+            {
+                if (Services.GetRequiredService<SettingsService>().StartWithWindows)
+                    Platform.SetAutostart(true);
+            }
+            catch { /* best effort */ }
         });
 
         _ = Services.GetRequiredService<DonateKeysService>().SendPendingKeysIfEnabledAsync();
