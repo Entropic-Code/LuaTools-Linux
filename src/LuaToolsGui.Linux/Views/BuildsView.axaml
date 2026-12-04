@@ -55,11 +55,11 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid ColumnDefinitions="Auto,*" Margin="0,2">
-                                            <Border Width="32" Height="18" CornerRadius="3" ClipToBounds="True"
+                                            <Border Width="46" Height="22" CornerRadius="3" ClipToBounds="True"
                                                     Background="#11FFFFFF">
                                                 <Image Source="{Binding Cover, Converter={StaticResource CoverImage}}" Stretch="UniformToFill" />
                                             </Border>
-                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                                 <TextBlock FontSize="12.5" Text="{Binding Name}"
                                                            TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Classes="tiny" Text="{Binding AppId}" />
