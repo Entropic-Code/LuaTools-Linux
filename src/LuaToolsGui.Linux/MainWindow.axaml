@@ -170,6 +170,10 @@
             <views:OnboardingView DataContext="{Binding Onboarding}"
                                   IsVisible="{Binding IsOpen}" />
 
+            <!-- Message / launch-options overlays. In-window so they pick up rounded chrome instead of
+                 spawning a second OS dialog surface. -->
+            <ContentControl x:Name="DialogHost" ZIndex="80" IsVisible="False" />
+
             <Grid ZIndex="99">
                 <Border Height="5" VerticalAlignment="Top" Background="Transparent"
                         Cursor="TopSide" Tag="North" PointerPressed="ResizeGrip_Pressed" />

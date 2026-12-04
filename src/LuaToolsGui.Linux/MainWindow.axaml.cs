@@ -238,11 +238,43 @@ public partial class MainWindow : Window
     public void NavigateToPlugin() => Navigate("plugin");
     public void NavigateToMode() => Navigate("mode");
 
-    public void OpenLaunchOptions(long appId, string? name)
+    /// <summary>Show the launch-options editor as an in-window overlay (rounded card over a dim scrim).</summary>
+    public void OpenLaunchOptions(long appId, string? name) =>
+        _ = ShowLaunchOptionsAsync(appId, name);
+
+    private async Task ShowLaunchOptionsAsync(long appId, string? name)
     {
-        var dialog = new Views.LaunchOptionsDialog(
+        if (DialogHost.Content is not null) return; // one modal at a time
+
+        var dialog = new LaunchOptionsDialog(
             _services.GetRequiredService<LaunchOptionsViewModel>(), appId, name);
-        _ = dialog.ShowDialog(this);
+        DialogHost.Content = dialog;
+        DialogHost.IsVisible = true;
+        try { await dialog.ClosedTask; }
+        finally
+        {
+            DialogHost.Content = null;
+            DialogHost.IsVisible = false;
+        }
+    }
+
+    /// <summary>In-app message card used by <see cref="Platform.ShowDialogAsync"/> on Linux.</summary>
+    public async Task<MessageResult> ShowMessageAsync(
+        string title, string body, MessageButtons buttons, MessageKind kind, MessageResult defaultResult)
+    {
+        // If another modal is up, wait it out rather than stacking two overlays.
+        while (DialogHost.Content is not null)
+            await Task.Delay(50);
+
+        var dialog = new MessageDialog(title, body, buttons, kind, defaultResult);
+        DialogHost.Content = dialog;
+        DialogHost.IsVisible = true;
+        try { return await dialog.ResultTask; }
+        finally
+        {
+            DialogHost.Content = null;
+            DialogHost.IsVisible = false;
+        }
     }
 
     // ── Startup ─────────────────────────────────────────────────────

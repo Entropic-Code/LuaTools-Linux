@@ -1,17 +1,21 @@
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 using Avalonia.Layout;
 using LuaToolsGui.Services;
 
 namespace LuaToolsGui.Views;
 
 /// <summary>
-/// The Avalonia stand-in for MessageBox: title, wrapped body, and the buttons the caller asked for.
-/// <see cref="Result"/> is set before the window closes, so awaiting ShowDialog then reading it is safe.
+/// In-app message card (title, body, buttons). Replaces the old separate <see cref="Window"/> dialog so
+/// prompts share the main window's rounded chrome instead of popping a second OS surface.
 /// </summary>
-public partial class MessageDialog : Window
+public partial class MessageDialog : UserControl
 {
-    public MessageResult Result { get; private set; }
+    private readonly TaskCompletionSource<MessageResult> _tcs =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public MessageResult Result { get; private set; } = MessageResult.None;
+
+    public Task<MessageResult> ResultTask => _tcs.Task;
 
     public MessageDialog() : this("", "", MessageButtons.Ok, MessageKind.Info, MessageResult.Ok) { }
 
@@ -19,10 +23,8 @@ public partial class MessageDialog : Window
         MessageResult defaultResult)
     {
         InitializeComponent();
-        Title = title;
         TitleText.Text = title;
         BodyText.Text = body;
-        Result = MessageResult.None;
 
         switch (buttons)
         {
@@ -56,13 +58,13 @@ public partial class MessageDialog : Window
             IsCancel = result == MessageResult.Cancel,
         };
         if (primary) button.Classes.Add("accent");
-        button.Click += (_, _) => Close(result);
+        button.Click += (_, _) => Complete(result);
         Buttons.Children.Add(button);
     }
 
-    private void Close(MessageResult result)
+    private void Complete(MessageResult result)
     {
         Result = result;
-        Close();
+        _tcs.TrySetResult(result);
     }
 }

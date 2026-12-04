@@ -22,10 +22,12 @@ public static partial class Platform
     {
         return await Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            var dialog = new Views.MessageDialog(title, body, buttons, kind, defaultResult);
-            if (Owner is { } owner) await dialog.ShowDialog(owner);
-            else dialog.Show();
-            return dialog.Result;
+            // Prefer the in-window overlay on MainWindow (rounded card, no second OS surface).
+            if (Owner is MainWindow main)
+                return await main.ShowMessageAsync(title, body, buttons, kind, defaultResult);
+
+            // Pre-window / no host: nothing to show against — treat as the safe default.
+            return defaultResult;
         });
     }
 
