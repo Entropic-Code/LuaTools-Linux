@@ -6,8 +6,7 @@
              x:DataType="vm:LaunchOptionsViewModel">
     <!-- In-window overlay: dim scrim + rounded card, same chrome language as Confirm/Onboarding. -->
     <Border Background="#CC0A0C10">
-        <Border Classes="card"
-                Width="820"
+        <Border Width="820"
                 Height="600"
                 MaxWidth="920"
                 MaxHeight="720"
@@ -15,6 +14,7 @@
                 MinHeight="440"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
+                Background="#2B2B2B"
                 CornerRadius="8"
                 Padding="16,12,16,16"
                 BorderBrush="#1FFFFFFF"

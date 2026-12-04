@@ -6,7 +6,9 @@
              x:DataType="vm:DropInstallViewModel"
              IsVisible="{Binding IsConfirming}">
     <Border Background="#cc02040a">
-        <Border Classes="card" MaxWidth="560" MaxHeight="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border MaxWidth="560" MaxHeight="520" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="#2B2B2B" CornerRadius="8" Padding="16"
+                BorderBrush="#1FFFFFFF" BorderThickness="1">
             <StackPanel Spacing="10">
                 <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ConfirmTitle}" TextWrapping="Wrap" />
                 <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Confirm_ReviewChanges}" />

@@ -259,7 +259,9 @@
 
         <!-- Revert confirmation -->
         <Border Grid.RowSpan="5" Background="#cc02040a" IsVisible="{Binding IsConfirmingRevert}">
-            <Border Classes="card" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#2B2B2B" CornerRadius="8" Padding="16"
+                    BorderBrush="#1FFFFFFF" BorderThickness="1">
                 <StackPanel Spacing="10">
                     <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ConfirmRevertTitle}" />
                     <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ConfirmRevertBody}" />

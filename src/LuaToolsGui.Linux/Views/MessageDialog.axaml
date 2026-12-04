@@ -3,11 +3,11 @@
              x:Class="LuaToolsGui.Views.MessageDialog">
     <!-- In-window overlay (not a separate Window): no OS chrome, matches the rounded Fluent cards. -->
     <Border Background="#CC0A0C10">
-        <Border Classes="card"
-                Width="470"
+        <Border Width="470"
                 MaxWidth="560"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
+                Background="#2B2B2B"
                 CornerRadius="8"
                 Padding="24"
                 BorderBrush="#1FFFFFFF"

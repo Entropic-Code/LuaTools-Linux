@@ -251,7 +251,9 @@
 
         <!-- Install confirmation -->
         <Border Background="#cc02040a" IsVisible="{Binding IsConfirming}">
-            <Border Classes="card" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#2B2B2B" CornerRadius="8" Padding="16"
+                    BorderBrush="#1FFFFFFF" BorderThickness="1">
                 <StackPanel Spacing="10">
                     <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding ConfirmTitle}" />
                     <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static res:Strings.Mode_Confirm_Body}" />
