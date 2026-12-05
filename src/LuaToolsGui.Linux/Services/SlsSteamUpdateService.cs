@@ -50,37 +50,56 @@ public sealed class SlsSteamUpdateService(
             ? SlsSteamInstallerService.LoaderFlavor.Moon
             : SlsSteamInstallerService.LoaderFlavor.Ace;
 
-        var check = await installer.CheckForUpdateAsync(flavor, ct);
-        if (!check.Ok)
+        // Keep trying until current, failed, or cancelled. A download can outlast a Steam-off
+        // window — if Steam comes back before the rewrite, AutoUpdateAsync no-ops and we wait again
+        // instead of sleeping the full 12h recheck interval.
+        while (!ct.IsCancellationRequested)
         {
-            log.LogDebug("Loader update check failed: {Error}", check.Error);
-            return;
-        }
-        if (!check.UpdateAvailable) return;
-
-        // Hold the rewrite until Steam is gone — do not touch the mapped .so under it.
-        while (SteamService.IsSteamRunning())
-        {
-            log.LogDebug("Loader update {Tag} waiting for Steam to exit", check.LatestTag);
-            try { await Task.Delay(SteamBusyRetry, ct); }
-            catch (OperationCanceledException) { return; }
             if (!settings.AutoUpdateLoader) return;
-        }
 
-        var result = await installer.AutoUpdateAsync(ct);
-        if (!result.Ok)
-        {
-            log.LogWarning("Loader auto-update failed: {Error}", result.Error);
-            toast.Show(Resources.Strings.Sls_Toast_Title,
-                string.Format(Resources.Strings.Sls_Toast_AutoUpdateFailed, result.Error ?? ""));
+            var check = await installer.CheckForUpdateAsync(flavor, ct);
+            if (!check.Ok)
+            {
+                log.LogDebug("Loader update check failed: {Error}", check.Error);
+                return;
+            }
+            if (!check.UpdateAvailable) return;
+
+            while (SteamService.IsSteamRunning())
+            {
+                log.LogDebug("Loader update {Tag} waiting for Steam to exit", check.LatestTag);
+                try { await Task.Delay(SteamBusyRetry, ct); }
+                catch (OperationCanceledException) { return; }
+                if (!settings.AutoUpdateLoader) return;
+            }
+
+            var result = await installer.AutoUpdateAsync(ct);
+            if (!result.Ok)
+            {
+                log.LogWarning("Loader auto-update failed: {Error}", result.Error);
+                toast.Show(Resources.Strings.Sls_Toast_Title,
+                    string.Format(Resources.Strings.Sls_Toast_AutoUpdateFailed, result.Error ?? ""));
+                return;
+            }
+
+            if (result.Updated)
+            {
+                string name = moon ? "slsteam-moon" : "AceSLS";
+                toast.Show(Resources.Strings.Sls_Toast_Title,
+                    string.Format(Resources.Strings.Sls_Toast_AutoUpdated, name));
+                log.LogInformation("Auto-updated Steam loader ({Name})", name);
+                return;
+            }
+
+            // Deferred (Steam came back) or already identical — loop; CheckForUpdate decides next.
+            if (SteamService.IsSteamRunning())
+            {
+                log.LogDebug("Loader update deferred; Steam running again");
+                continue;
+            }
+
+            // No Steam, no file change → marker/hash settled as current.
             return;
         }
-
-        if (!result.Updated) return;
-
-        string name = moon ? "slsteam-moon" : "AceSLS";
-        toast.Show(Resources.Strings.Sls_Toast_Title,
-            string.Format(Resources.Strings.Sls_Toast_AutoUpdated, name));
-        log.LogInformation("Auto-updated Steam loader ({Name})", name);
     }
 }
